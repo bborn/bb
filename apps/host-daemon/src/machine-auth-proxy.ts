@@ -170,9 +170,29 @@ function openUpstreamRequest(
     headers: {
       ...request.headers,
       host: target.url.host,
-      ...target.headers,
+      ...upstreamAuthHeaders(request, target),
     },
   });
+}
+
+// The Account Pooler hub authenticates agents with its own bearer token in
+// Authorization. Overwriting it with the machine key makes the hub answer 401
+// ("Invalid Account Pooler bearer token"), so leave the client token alone on
+// that route. (fork-only)
+const ACCOUNT_POOL_HTTP_PREFIX = "/api/v1/plugins/account-pool/http/";
+
+function upstreamAuthHeaders(
+  request: IncomingMessage,
+  target: ResolvedProxyTarget,
+): Record<string, string> {
+  if (
+    request.url?.startsWith(ACCOUNT_POOL_HTTP_PREFIX) === true &&
+    request.headers.authorization !== undefined
+  ) {
+    const { authorization: _dropped, ...rest } = target.headers;
+    return rest;
+  }
+  return target.headers;
 }
 
 function whenUpstreamReady(
