@@ -88,19 +88,35 @@ describe("useThreadFileDrop", () => {
     expect(overlay()).toBeNull();
   });
 
-  it("hides the overlay when the drag leaves the thread", () => {
-    const view = render(<Harness onFiles={vi.fn()} />);
-    const timeline = view.getByTestId("timeline");
-    const dt = fileTransfer([new File(["x"], "a.txt")]);
-    act(() => {
-      fireEvent.dragEnter(timeline, { dataTransfer: dt });
-      fireEvent.dragEnter(view.getByTestId("composer"), { dataTransfer: dt });
-      fireEvent.dragLeave(timeline, { dataTransfer: dt });
-    });
-    expect(overlay()).not.toBeNull();
-    act(() => {
-      fireEvent.dragLeave(view.getByTestId("composer"), { dataTransfer: dt });
-    });
-    expect(overlay()).toBeNull();
+  it("hides the overlay once drags stop arriving or move outside the thread", () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(
+        <>
+          <Harness onFiles={vi.fn()} />
+          <div data-testid="outside">sidebar</div>
+        </>,
+      );
+      const timeline = view.getByTestId("timeline");
+      const dt = fileTransfer([new File(["x"], "a.txt")]);
+      act(() => {
+        fireEvent.dragEnter(timeline, { dataTransfer: dt });
+      });
+      expect(overlay()).not.toBeNull();
+      act(() => {
+        fireEvent.dragOver(view.getByTestId("outside"), { dataTransfer: dt });
+      });
+      expect(overlay()).toBeNull();
+      act(() => {
+        fireEvent.dragOver(timeline, { dataTransfer: dt });
+      });
+      expect(overlay()).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(overlay()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

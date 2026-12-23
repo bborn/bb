@@ -28,7 +28,7 @@ describe("convertHeifImageToJpeg", () => {
     const commands = execHostFile.mock.calls.map(([command]) => command);
     expect(commands[0]).toBe("heif-dec");
     expect(commands.at(-1)).toBe("ffmpeg");
-    expect(commands).not.toContain("magick");
+    expect(commands.indexOf("magick")).toBe(commands.length - 2);
   });
 
   it("skips a converter that exits cleanly without writing output", async () => {
