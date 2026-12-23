@@ -2979,6 +2979,7 @@ export function PromptBoxInternal({
     canStartVoiceInput,
     startVoiceInput,
     cancelVoiceInput,
+    isComposerEmpty: trimmedValue.length === 0,
     onFallbackPointerDown: handleVoicePointerDown,
     onFallbackClick: startVoiceInput,
   });
