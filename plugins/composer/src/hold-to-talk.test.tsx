@@ -62,6 +62,7 @@ function Harness({
     canStartVoiceInput: true,
     startVoiceInput: handlers.start,
     cancelVoiceInput: handlers.cancel,
+    isComposerEmpty: true,
     onFallbackPointerDown: handlers.fallbackPointerDown,
     onFallbackClick: handlers.fallbackClick,
   });

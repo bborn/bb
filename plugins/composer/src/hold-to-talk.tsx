@@ -24,6 +24,7 @@ interface HoldToTalkOptions {
   canStartVoiceInput: boolean;
   startVoiceInput: () => void;
   cancelVoiceInput: () => void;
+  isComposerEmpty: boolean;
   onFallbackPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onFallbackClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }
@@ -420,7 +421,10 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalk {
       ) {
         return;
       }
+      if (!optionsRef.current.isComposerEmpty) return;
       const element = event.currentTarget;
+      const active = element.ownerDocument.activeElement;
+      if (active && element.contains(active)) return;
       if (isPointOverText(element, event.clientX, event.clientY)) return;
 
       disarmInputRef.current?.();

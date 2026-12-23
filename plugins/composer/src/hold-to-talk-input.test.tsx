@@ -53,6 +53,7 @@ function Harness({
     canStartVoiceInput: true,
     startVoiceInput: handlers.start,
     cancelVoiceInput: handlers.cancel,
+    isComposerEmpty: text.trim() === "",
     onFallbackPointerDown: () => {},
     onFallbackClick: () => {},
   });
@@ -60,6 +61,7 @@ function Harness({
     <>
       <div data-testid="input" {...holdToTalk.inputProps}>
         <p>{text}</p>
+        <div data-testid="editor" tabIndex={0} />
       </div>
       {holdToTalk.overlay}
     </>
@@ -169,6 +171,32 @@ describe("useHoldToTalk on the composer input", () => {
     expect(menu.defaultPrevented).toBe(true);
   });
 
+  it("leaves a long press to the browser once there is text (Paste, selection)", () => {
+    const handlers = createHandlers();
+    render(<Harness voiceState="idle" handlers={handlers} text="draft" />);
+    press();
+    advance(1_000);
+    expect(handlers.start).not.toHaveBeenCalled();
+  });
+
+  it("leaves a long press in a focused empty composer to the browser so Paste works", () => {
+    const handlers = createHandlers();
+    render(<Harness voiceState="idle" handlers={handlers} />);
+    act(() => {
+      screen.getByTestId("editor").focus();
+    });
+    press();
+    advance(1_000);
+    expect(handlers.start).not.toHaveBeenCalled();
+
+    act(() => {
+      screen.getByTestId("editor").blur();
+    });
+    press();
+    advance(450);
+    expect(handlers.start).toHaveBeenCalledTimes(1);
+  });
+
   it("lets the next tap through right after a hold ends", () => {
     const handlers = createHandlers();
     const { rerender } = render(
@@ -214,7 +242,7 @@ describe("useHoldToTalk on the composer input", () => {
     expect(handlers.start).not.toHaveBeenCalled();
   });
 
-  it("keeps long-press text selection when the finger is on text", () => {
+  it("keeps long-press text selection on a draft, on or beside its text", () => {
     const handlers = createHandlers();
     render(<Harness voiceState="idle" handlers={handlers} text="select me" />);
     const textNode = screen.getByText("select me").firstChild!;
@@ -236,8 +264,8 @@ describe("useHoldToTalk on the composer input", () => {
     expect(handlers.start).not.toHaveBeenCalled();
 
     press({ clientX: 300, clientY: 300 });
-    advance(450);
-    expect(handlers.start).toHaveBeenCalledTimes(1);
+    advance(1_000);
+    expect(handlers.start).not.toHaveBeenCalled();
     getClientRects.mockRestore();
   });
 
