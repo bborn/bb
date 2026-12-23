@@ -1117,7 +1117,7 @@ export function ThreadDetailPromptArea({
   const hasPendingInteraction = orderedPendingInteractions.length > 0;
   const shouldHideComposer =
     environmentGoneStatus !== null || thread.archivedAt !== null;
-  const threadFileDrop = useThreadFileDrop({
+  const { anchorRef: fileDropAnchorRef, overlay: fileDropOverlay } = useThreadFileDrop({
     enabled: !shouldHideComposer,
     accepts: (root) =>
       !hasPendingInteraction ||
@@ -2527,8 +2527,8 @@ export function ThreadDetailPromptArea({
   return (
     <>
       {sentMessageEditorPortal}
-      <span ref={threadFileDrop.anchorRef} hidden />
-      {threadFileDrop.overlay}
+      <span ref={fileDropAnchorRef} hidden />
+      {fileDropOverlay}
       {bottomContent}
     </>
   );
