@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useThreadFileDrop } from "./use-thread-file-drop";
+
+function Harness({
+  enabled = true,
+  onFiles,
+}: {
+  enabled?: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const drop = useThreadFileDrop({ enabled, onFiles });
+  return (
+    <div data-thread-window="">
+      <div data-testid="timeline">messages</div>
+      <form data-promptbox="" data-testid="composer" />
+      <span ref={drop.anchorRef} hidden />
+      {drop.overlay}
+    </div>
+  );
+}
+
+const fileTransfer = (files: File[]) => ({
+  types: ["Files"],
+  files,
+  dropEffect: "none",
+});
+const overlay = () => document.querySelector("[data-thread-file-drop-overlay]");
+
+afterEach(cleanup);
+
+describe("useThreadFileDrop", () => {
+  it("attaches files dropped anywhere on the thread and shows a drop overlay while dragging", () => {
+    const onFiles = vi.fn();
+    const view = render(<Harness onFiles={onFiles} />);
+    const timeline = view.getByTestId("timeline");
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+
+    act(() => {
+      fireEvent.dragEnter(timeline, { dataTransfer: fileTransfer([file]) });
+    });
+    expect(overlay()?.textContent).toBe("Drop to attach to your message");
+    const over = fireEvent.dragOver(timeline, {
+      dataTransfer: fileTransfer([file]),
+    });
+    expect(over).toBe(false);
+
+    act(() => {
+      fireEvent.drop(timeline, { dataTransfer: fileTransfer([file]) });
+    });
+    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(overlay()).toBeNull();
+  });
+
+  it("leaves drops on the composer to the composer and ignores non-file drags", () => {
+    const onFiles = vi.fn();
+    const view = render(<Harness onFiles={onFiles} />);
+    const file = new File(["x"], "a.txt");
+    act(() => {
+      fireEvent.drop(view.getByTestId("composer"), {
+        dataTransfer: fileTransfer([file]),
+      });
+    });
+    act(() => {
+      fireEvent.dragEnter(view.getByTestId("timeline"), {
+        dataTransfer: { types: ["text/plain"], files: [] },
+      });
+    });
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(overlay()).toBeNull();
+  });
+
+  it("does nothing while disabled", () => {
+    const onFiles = vi.fn();
+    const view = render(<Harness enabled={false} onFiles={onFiles} />);
+    const file = new File(["x"], "a.txt");
+    act(() => {
+      fireEvent.dragEnter(view.getByTestId("timeline"), {
+        dataTransfer: fileTransfer([file]),
+      });
+      fireEvent.drop(view.getByTestId("timeline"), {
+        dataTransfer: fileTransfer([file]),
+      });
+    });
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(overlay()).toBeNull();
+  });
+
+  it("hides the overlay when the drag leaves the thread", () => {
+    const view = render(<Harness onFiles={vi.fn()} />);
+    const timeline = view.getByTestId("timeline");
+    const dt = fileTransfer([new File(["x"], "a.txt")]);
+    act(() => {
+      fireEvent.dragEnter(timeline, { dataTransfer: dt });
+      fireEvent.dragEnter(view.getByTestId("composer"), { dataTransfer: dt });
+      fireEvent.dragLeave(timeline, { dataTransfer: dt });
+    });
+    expect(overlay()).not.toBeNull();
+    act(() => {
+      fireEvent.dragLeave(view.getByTestId("composer"), { dataTransfer: dt });
+    });
+    expect(overlay()).toBeNull();
+  });
+});
