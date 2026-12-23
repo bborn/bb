@@ -1,8 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { writeFile } from "node:fs/promises";
+import { describe, expect, it, vi } from "vitest";
 import { uploadedPromptAttachmentSchema } from "@bb/server-contract";
 import { readJson } from "../helpers/json.js";
 import { seedHostSession, seedProjectWithSource } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
+
+const JPEG_BYTES = new Uint8Array([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9,
+]);
+const heifConversion = vi.hoisted(() => ({ available: true }));
+
+vi.mock("../../src/services/projects/heif-image-conversion.js", () => ({
+  convertHeifImageToJpeg: vi.fn(
+    async (_input: string, output: string): Promise<boolean> => {
+      if (!heifConversion.available) return false;
+      await writeFile(output, JPEG_BYTES);
+      return true;
+    },
+  ),
+}));
 
 async function upload(
   app: {
@@ -216,7 +232,7 @@ describe("public project attachments", () => {
     });
   });
 
-  it("rejects HEIC/HEIF image uploads instead of storing an image nothing can render", async () => {
+  it("converts HEIC/HEIF image uploads to JPEG so agents can read them", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {
         id: "host-project-attachment-heic",
@@ -228,19 +244,28 @@ describe("public project attachments", () => {
         0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63,
         0x00, 0x00, 0x00, 0x00, 0x6d, 0x69, 0x66, 0x31, 0x68, 0x65, 0x69, 0x63,
       ]);
-      const rejected = {
-        code: "invalid_request",
-        message:
-          "HEIC images are not supported. Convert the image to JPEG or PNG before attaching it.",
-      };
 
       const heic = await upload(
         harness.app,
         project.id,
         new File([heicBytes], "IMG_0001.heic", { type: "image/heic" }),
       );
-      expect(heic.status).toBe(400);
-      await expect(readJson(heic)).resolves.toEqual(rejected);
+      expect(heic.status).toBe(201);
+      const converted = uploadedPromptAttachmentSchema.parse(
+        await readJson(heic),
+      );
+      expect(converted).toMatchObject({
+        type: "localImage",
+        name: "IMG_0001.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: JPEG_BYTES.length,
+      });
+      expect(converted.path).toMatch(/\.jpg$/);
+      const stored = await harness.app.request(
+        `/api/v1/projects/${project.id}/attachments/content?path=${encodeURIComponent(converted.path)}`,
+      );
+      expect(stored.status).toBe(200);
+      expect(new Uint8Array(await stored.arrayBuffer())).toEqual(JPEG_BYTES);
 
       const heif = await upload(
         harness.app,
@@ -249,8 +274,37 @@ describe("public project attachments", () => {
           type: "Image/HEIF; charset=binary",
         }),
       );
-      expect(heif.status).toBe(400);
-      await expect(readJson(heif)).resolves.toEqual(rejected);
+      expect(heif.status).toBe(201);
+      expect(
+        uploadedPromptAttachmentSchema.parse(await readJson(heif)),
+      ).toMatchObject({ type: "localImage", name: "IMG_0002.jpg" });
+
+      const untyped = await upload(
+        harness.app,
+        project.id,
+        new File([heicBytes], "IMG_0005.HEIC"),
+      );
+      expect(untyped.status).toBe(201);
+      expect(
+        uploadedPromptAttachmentSchema.parse(await readJson(untyped)),
+      ).toMatchObject({ type: "localImage", name: "IMG_0005.jpg" });
+
+      heifConversion.available = false;
+      try {
+        const unconverted = await upload(
+          harness.app,
+          project.id,
+          new File([heicBytes], "IMG_0004.heic", { type: "image/heic" }),
+        );
+        expect(unconverted.status).toBe(400);
+        await expect(readJson(unconverted)).resolves.toEqual({
+          code: "invalid_request",
+          message:
+            "HEIC images could not be converted on this bb server. Install libheif (heif-dec) or ImageMagick with HEIC support, or convert the image to JPEG or PNG before attaching it.",
+        });
+      } finally {
+        heifConversion.available = true;
+      }
 
       const asFile = await upload(
         harness.app,
@@ -262,7 +316,7 @@ describe("public project attachments", () => {
       expect(asFile.status).toBe(201);
       expect(
         uploadedPromptAttachmentSchema.parse(await readJson(asFile)),
-      ).toMatchObject({ type: "localFile", name: "IMG_0003.heic" });
+      ).toMatchObject({ type: "localImage", name: "IMG_0003.jpg" });
 
       const stillAcceptsOtherImages = await upload(
         harness.app,
