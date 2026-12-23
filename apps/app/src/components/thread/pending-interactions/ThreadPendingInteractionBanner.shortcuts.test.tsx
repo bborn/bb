@@ -112,17 +112,17 @@ describe("ThreadPendingInteractionBanner question shortcuts", () => {
       </QueryClientProvider>,
     );
     pressDigit("1");
-    expect(pressedState("AOption A")).toBe("true");
-    expect(pressedState("BOption B")).toBe("false");
+    expect(pressedState("A")).toBe("true");
+    expect(pressedState("B")).toBe("false");
 
     fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
     pressDigit("2");
-    expect(pressedState("AOption A")).toBe("true");
-    expect(pressedState("BOption B")).toBe("false");
+    expect(pressedState("A")).toBe("true");
+    expect(pressedState("B")).toBe("false");
 
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     pressDigit("2");
-    expect(pressedState("AOption A")).toBe("false");
-    expect(pressedState("BOption B")).toBe("true");
+    expect(pressedState("A")).toBe("false");
+    expect(pressedState("B")).toBe("true");
   });
 });

@@ -197,60 +197,67 @@ function QuestionOptionRow({
   shortcut,
 }: QuestionOptionRowProps) {
   return (
-    <button
-      type="button"
-      aria-pressed={checked}
-      aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
-      onClick={onSelect}
+    <div
       className={cn(
-        "flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
+        "w-full rounded-md transition-colors",
         checked ? "bg-surface-selected" : "hover:bg-state-hover",
       )}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("a")) {
+          return;
+        }
+        if (event.target instanceof Element && event.target.closest("button")) {
+          return;
+        }
+        onSelect();
+      }}
     >
-      <span
-        className={cn(
-          "flex size-4 shrink-0 items-center justify-center border",
-          multiSelect ? "rounded" : "rounded-full",
-          checked
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-input",
-        )}
+      <button
+        type="button"
+        aria-pressed={checked}
+        aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
+        onClick={onSelect}
+        className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left"
       >
-        {checked ? <Icon name="Check" className="size-3" aria-hidden /> : null}
-      </span>
-      {density === "compact" ? (
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 break-words text-xs text-foreground">
-            {label}
-          </span>
-          {description ? (
-            <span
-              title={description}
-              className="min-w-0 grow basis-24 truncate text-xs text-muted-foreground"
-            >
-              {description}
-            </span>
-          ) : null}
-        </span>
-      ) : (
-        <span className="min-w-0 flex-1 break-words">
-          <span className="block text-xs text-foreground">{label}</span>
-          {description ? (
-            <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-              {description}
-            </span>
-          ) : null}
-        </span>
-      )}
-      {shortcut ? (
-        <kbd
-          aria-hidden="true"
-          className="shrink-0 text-xs font-normal text-subtle-foreground"
+        <span
+          className={cn(
+            "flex size-4 shrink-0 items-center justify-center border",
+            multiSelect ? "rounded" : "rounded-full",
+            checked
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-input",
+          )}
         >
-          {shortcut.label}
-        </kbd>
+          {checked ? (
+            <Icon name="Check" className="size-3" aria-hidden />
+          ) : null}
+        </span>
+        <span className="min-w-0 flex-1 break-words text-xs text-foreground">
+          {label}
+        </span>
+        {shortcut ? (
+          <kbd
+            aria-hidden="true"
+            className="shrink-0 text-xs font-normal text-subtle-foreground"
+          >
+            {shortcut.label}
+          </kbd>
+        ) : null}
+      </button>
+      {description ? (
+        <div
+          className={cn(
+            "-mt-1 min-w-0 break-words pb-1.5 pl-[2.25rem] pr-2.5",
+            density === "compact" ? "line-clamp-1" : undefined,
+          )}
+        >
+          <Markdown
+            content={description}
+            className="text-xs leading-snug text-muted-foreground [&_p]:m-0"
+          />
+        </div>
       ) : null}
-    </button>
+    </div>
   );
 }
 

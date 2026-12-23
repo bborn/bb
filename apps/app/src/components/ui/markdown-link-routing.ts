@@ -1,6 +1,7 @@
 import { createContext, type ReactNode } from "react";
 import type { WorkspaceOpenTarget } from "@bb/host-daemon-contract";
 import type { MarkdownPreviewLinkHandler } from "./markdown-link.js";
+import type { MarkdownReferenceLinks } from "./markdown-reference-links.js";
 import type {
   MarkdownAbsoluteLocalFileLinkRouting,
   MarkdownPreviewLocalFileLink,
@@ -68,4 +69,5 @@ export interface MarkdownLinkRouting {
   localFile?: MarkdownLocalFileLinkRouting;
   localImage?: MarkdownLocalImageRouting;
   onOpenLink?: MarkdownPreviewLinkHandler;
+  references?: MarkdownReferenceLinks;
 }

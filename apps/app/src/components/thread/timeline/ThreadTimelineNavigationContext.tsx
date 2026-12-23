@@ -2,12 +2,14 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
 import type { ThreadTimelineLocalFileLinkHandler } from "./types.js";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing";
+import type { MarkdownReferenceLinks } from "@/components/ui/markdown-reference-links";
 import { buildThreadHostFileContentUrl } from "@/lib/file-content-urls";
 
 interface ThreadTimelineNavigation {
   environmentId: string | null;
   hostId: string | null;
   onOpenLocalFileLink: ThreadTimelineLocalFileLinkHandler;
+  references?: MarkdownReferenceLinks;
   resolveMentionLink: PromptMentionLinkResolver;
   threadId?: string;
   workspaceRootPath: string | undefined;
@@ -21,6 +23,7 @@ export function ThreadTimelineNavigationProvider({
   environmentId,
   hostId,
   onOpenLocalFileLink,
+  references,
   resolveMentionLink,
   threadId,
   workspaceRootPath,
@@ -30,6 +33,7 @@ export function ThreadTimelineNavigationProvider({
       environmentId,
       hostId,
       onOpenLocalFileLink,
+      references,
       resolveMentionLink,
       threadId,
       workspaceRootPath,
@@ -38,6 +42,7 @@ export function ThreadTimelineNavigationProvider({
       environmentId,
       hostId,
       onOpenLocalFileLink,
+      references,
       resolveMentionLink,
       threadId,
       workspaceRootPath,
@@ -62,6 +67,7 @@ export function useMessageLinkRouting(
   const hostId = navigation?.hostId ?? null;
   const onOpenLocalFileLink = navigation?.onOpenLocalFileLink;
   const workspaceRootPath = navigation?.workspaceRootPath;
+  const references = navigation?.references;
   return useMemo(() => {
     if (onOpenLocalFileLink === undefined && threadId === undefined) {
       return undefined;
@@ -88,6 +94,9 @@ export function useMessageLinkRouting(
           : { relativeLinks: relativePaths }),
       };
     }
+    if (references !== undefined) {
+      routing.references = references;
+    }
     return routing;
-  }, [hostId, onOpenLocalFileLink, threadId, workspaceRootPath]);
+  }, [hostId, onOpenLocalFileLink, references, threadId, workspaceRootPath]);
 }

@@ -569,23 +569,19 @@ describe("ThreadPendingInteractionBanner collapsed strip", () => {
     renderBanner(question);
     const banner = screen.getByTestId("user-question-banner");
     expect(banner.hasAttribute("data-expanded")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "AOption A" }));
+    fireEvent.click(screen.getByRole("button", { name: "A" }));
     expect(
-      screen
-        .getByRole("button", { name: "AOption A" })
-        .getAttribute("aria-pressed"),
+      screen.getByRole("button", { name: "A" }).getAttribute("aria-pressed"),
     ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
     expect(banner.hasAttribute("data-expanded")).toBe(false);
     expect(
-      isHidden(screen.getByRole("button", { name: "AOption A", hidden: true })),
+      isHidden(screen.getByRole("button", { name: "A", hidden: true })),
     ).toBe(true);
     expect(banner.textContent).toContain("Which path should I take?");
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(
-      screen
-        .getByRole("button", { name: "AOption A" })
-        .getAttribute("aria-pressed"),
+      screen.getByRole("button", { name: "A" }).getAttribute("aria-pressed"),
     ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
     expect(mocks.resolveMutateAsync).toHaveBeenCalledWith({
@@ -727,7 +723,7 @@ describe("images in a question's Other answer", () => {
         .getByRole("button", { name: "Submit answer" })
         .hasAttribute("disabled"),
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "GridCards" }));
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
     });
@@ -766,7 +762,7 @@ describe("images in a question's Other answer", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "AOption A" }));
+    fireEvent.click(screen.getByRole("button", { name: "A" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
     });

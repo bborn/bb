@@ -1372,3 +1372,46 @@ describe("application links", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   });
 });
+
+describe("reference links", () => {
+  it("links bare paths, PR numbers and Linear ids in plain text, not in code", () => {
+    const onOpenLink = vi.fn(() => true);
+    render(
+      <MarkdownPreview
+        content={
+          "Read notes/plan.md, see #155 and OL-4957 (not UTF-8 or TASK-122). `OL-1` stays code."
+        }
+        linkRouting={{
+          localFile: { ...workspaceLinkRouting.localFile, onOpenLink },
+          references: {
+            github: { owner: "bborn", repo: "bb" },
+            linear: [{ workspace: "offerlabhq", teams: ["OL"] }],
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: /#155/u }).getAttribute("href"),
+    ).toBe("https://github.com/bborn/bb/pull/155");
+    expect(
+      screen.getByRole("link", { name: /OL-4957/u }).getAttribute("href"),
+    ).toBe("https://linear.app/offerlabhq/issue/OL-4957");
+    expect(
+      screen.queryByRole("link", { name: /TASK-122|UTF-8|OL-1$/u }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /notes\/plan\.md/u }));
+    expect(onOpenLink).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/workspace/notes/plan.md" }),
+    );
+  });
+
+  it("adds no links without references routing", () => {
+    render(
+      <MarkdownPreview
+        content="see #155 and OL-4957"
+        linkRouting={workspaceLinkRouting}
+      />,
+    );
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+  });
+});
