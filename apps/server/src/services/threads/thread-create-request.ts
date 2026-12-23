@@ -43,7 +43,6 @@ export interface ThreadCreateServiceRequestInput {
   reasoningLevel?: CreateThreadRequest["reasoningLevel"];
   serviceTier?: CreateThreadRequest["serviceTier"];
   sessionOptions?: CreateThreadRequest["sessionOptions"];
-  resumeProviderSessionId?: CreateThreadRequest["resumeProviderSessionId"];
   sourceSeqEnd?: CreateThreadRequest["sourceSeqEnd"];
   sourceThreadId?: string;
   startedOnBehalfOf: StartedOnBehalfOf | null;

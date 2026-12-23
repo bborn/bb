@@ -73,7 +73,6 @@ interface ThreadSpawnCommandOptions extends PromptAttachmentOptions {
   originKind?: string;
   sourceThread?: string;
   sourceSeqEnd?: string;
-  resumeSession?: string;
   visibility?: string;
   parentNotifications?: string;
   sendAt?: string;
@@ -398,10 +397,6 @@ export function registerSpawnCommand(
       "JSON value for an --environment-provider that declares inputs (`bb environment providers --json` shows the schema)",
     )
     .option("--send-at <when>", SEND_AT_HELP)
-    .option(
-      "--resume-session <id>",
-      "Continue an existing Claude Code session (its UUID) instead of starting a new conversation: the thread forks it, so the transcript must be on the thread's machine in the thread's folder (claude-code only)",
-    )
     .option("--origin-kind <kind>", "Thread origin: fork")
     .option("--source-thread <id>", "Source thread for a fork")
     .option(
@@ -571,18 +566,6 @@ export function registerSpawnCommand(
         ) {
           throw new Error("--source-seq-end must be a non-negative integer.");
         }
-        const resumeSession = opts.resumeSession?.trim();
-        if (
-          resumeSession !== undefined &&
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-            resumeSession,
-          )
-        ) {
-          throw new Error("--resume-session must be a session UUID.");
-        }
-        if (resumeSession !== undefined && opts.originKind !== undefined) {
-          throw new Error("--resume-session cannot be combined with --origin-kind.");
-        }
         const sendAt =
           opts.sendAt === undefined ? undefined : parseSendAt(opts.sendAt);
         const providerId = opts.provider?.trim();
@@ -627,9 +610,6 @@ export function registerSpawnCommand(
             ...(opts.sourceThread ? { sourceThreadId: opts.sourceThread } : {}),
             ...(sourceSeqEnd !== undefined ? { sourceSeqEnd } : {}),
             ...(sendAt !== undefined ? { sendAt } : {}),
-            ...(resumeSession !== undefined
-              ? { resumeProviderSessionId: resumeSession }
-              : {}),
           });
         } catch (err: unknown) {
           throw prependErrorContext("Failed to create thread", err);

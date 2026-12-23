@@ -167,13 +167,6 @@ export const createThreadRequestSchema = z
     pinned: z.boolean().optional(),
     sourceThreadId: z.string().min(1).optional(),
     sourceSeqEnd: z.number().int().nonnegative().optional(),
-    /**
-     * Continue a Claude Code conversation that was started outside bb. The new
-     * thread forks this session id: the SDK copies its transcript (which has to
-     * be on the thread's machine, in the thread's folder) into a new session and
-     * the first message continues there. Claude Code only.
-     */
-    resumeProviderSessionId: z.string().uuid().optional(),
     startedOnBehalfOf: startedOnBehalfOfSchema.nullable().default(null),
     originKind: threadOriginKindSchema.nullable().default(null),
     /**
@@ -227,13 +220,6 @@ export const createThreadRequestSchema = z
         code: "custom",
         message: "input must contain at least one entry",
         path: ["input"],
-      });
-    }
-    if (value.resumeProviderSessionId !== undefined && value.originKind !== null) {
-      ctx.addIssue({
-        code: "custom",
-        message: "resumeProviderSessionId cannot be combined with a fork",
-        path: ["resumeProviderSessionId"],
       });
     }
     if (value.originKind === null && value.sourceSeqEnd !== undefined) {
