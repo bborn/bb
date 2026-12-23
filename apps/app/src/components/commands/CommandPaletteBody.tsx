@@ -227,13 +227,17 @@ export function CommandPaletteBody({
         return;
       }
       if (isNonImeKey(event, "Enter")) {
+        if (referenceSearch.isPending) {
+          event.preventDefault();
+          return;
+        }
         const choice = visibleEntries[activeIndex];
         if (choice === undefined) return;
         event.preventDefault();
         onChoose(choice.action);
       }
     },
-    [activeIndex, onChoose, visibleEntries],
+    [activeIndex, onChoose, referenceSearch.isPending, visibleEntries],
   );
 
   return (

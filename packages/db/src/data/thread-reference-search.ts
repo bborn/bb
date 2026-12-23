@@ -24,7 +24,7 @@ export interface FindThreadsByReferenceArgs {
 export const THREAD_REFERENCE_SEGMENT_SCAN_MAX = 400;
 const DERIVED_BRANCH_SEGMENT_MAX = 40;
 const DERIVED_BRANCH_CANDIDATE_MAX = 60;
-const MIN_PREFIX_BRANCH_LENGTH = 6;
+const MIN_PREFIX_BRANCH_LENGTH = 10;
 const THREAD_REFERENCE_CANDIDATE_MAX = 100;
 
 type ReasonKind = ThreadReferenceReason["kind"];
@@ -144,6 +144,7 @@ function listMentionSegments(
     FROM thread_search_segments_fts AS hits
     CROSS JOIN thread_search_segments AS segment ON segment.rowid = hits.rowid
     WHERE thread_search_segments_fts MATCH ${phrase}
+    ORDER BY segment.rowid DESC
     LIMIT ${THREAD_REFERENCE_SEGMENT_SCAN_MAX}
   `);
 }
@@ -206,8 +207,11 @@ function addEvidence(
   evidence: Evidence,
 ): void {
   const list = byThread.get(threadId) ?? [];
-  if (!list.some((entry) => entry.kind === evidence.kind)) {
+  const existing = list.findIndex((entry) => entry.kind === evidence.kind);
+  if (existing === -1) {
     list.push(evidence);
+  } else if (list[existing]!.score < evidence.score) {
+    list[existing] = evidence;
   }
   byThread.set(threadId, list);
 }
@@ -315,8 +319,11 @@ export function findThreadsByReference(
     addMentionEvidence(byThread, segments, reference);
     if (reference.kind === "pull_request" || reference.kind === "linear_issue") {
       const pattern = mentionPattern(reference);
-      const citing = segments.filter(
-        (segment) => pattern?.test(segment.text) === true,
+      const citing = segments.flatMap((segment) =>
+        segment.text
+          .split("\n")
+          .filter((line) => pattern?.test(line) === true)
+          .map((line) => ({ ...segment, text: line })),
       );
       for (const branch of branchesNamedIn(citing)) {
         addBranchEvidence(
