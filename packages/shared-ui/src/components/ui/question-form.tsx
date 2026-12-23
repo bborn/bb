@@ -12,6 +12,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -196,6 +197,7 @@ function QuestionOptionRow({
   onSelect,
   shortcut,
 }: QuestionOptionRowProps) {
+  const descriptionId = useId();
   return (
     <div
       className={cn(
@@ -209,12 +211,14 @@ function QuestionOptionRow({
         if (event.target instanceof Element && event.target.closest("button")) {
           return;
         }
+        if (window.getSelection()?.isCollapsed === false) return;
         onSelect();
       }}
     >
       <button
         type="button"
         aria-pressed={checked}
+        aria-describedby={description ? descriptionId : undefined}
         aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
         onClick={onSelect}
         className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left"
@@ -246,6 +250,7 @@ function QuestionOptionRow({
       </button>
       {description ? (
         <div
+          id={descriptionId}
           className={cn(
             "-mt-1 min-w-0 break-words pb-1.5 pl-[2.25rem] pr-2.5",
             density === "compact" ? "line-clamp-1" : undefined,

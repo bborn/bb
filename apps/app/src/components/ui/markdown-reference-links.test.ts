@@ -90,6 +90,12 @@ describe("remarkReferenceLinks", () => {
     ).toEqual(["get-bb/bb#12 -> https://github.com/get-bb/bb/pull/12"]);
   });
 
+  it("skips color-like and single-digit bare numbers", () => {
+    expect(linkify("use #000 and #999, ranked #1, but #155")).toEqual([
+      "#155 -> https://github.com/bborn/bb/pull/155",
+    ]);
+  });
+
   it("links only known Linear teams", () => {
     expect(linkify("OL-4957, TASK-122, UTF-8, SHA-256 and OL-12.")).toEqual([
       "OL-4957 -> https://linear.app/offerlabhq/issue/OL-4957",

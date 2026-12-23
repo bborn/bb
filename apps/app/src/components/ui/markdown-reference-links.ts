@@ -109,11 +109,11 @@ const DOMAIN_FIRST_SEGMENT =
   /^[\w-]+\.(?:com|org|net|io|dev|app|ai|co|so|sh)$/iu;
 
 const GITHUB_QUALIFIED_PR_PATTERN =
-  /(?<![\p{L}\p{N}_/.\-])([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)#(\d{1,7})(?![\p{L}\p{N}_])/gu;
+  /(?<![\p{L}\p{N}_/.\-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)#(\d{1,7})(?![\p{L}\p{N}_])/gu;
 const GITHUB_PR_WORD_PATTERN =
   /(?<![\p{L}\p{N}_])(?:PRs?|pull requests?)\s+#?(\d{1,7})(?![\p{L}\p{N}_])/giu;
 const GITHUB_BARE_PR_PATTERN =
-  /(?<![\p{L}\p{N}_&#/])#(\d{1,6})(?![\p{L}\p{N}_])/gu;
+  /(?<![\p{L}\p{N}_&#/])#(\d{2,6})(?![\p{L}\p{N}_])/gu;
 const LINEAR_ID_PATTERN =
   /(?<![\p{L}\p{N}_\-/])([A-Z][A-Z0-9]{1,9})-(\d{1,6})(?![\p{L}\p{N}_])/gu;
 
@@ -218,6 +218,9 @@ function collectGitHubMatches(
     for (const match of text.matchAll(pattern)) {
       const [whole, number] = match;
       if (number === undefined) continue;
+      if (pattern === GITHUB_BARE_PR_PATTERN && /^(\d)\1+$/u.test(number)) {
+        continue;
+      }
       matches.push({
         start: match.index,
         end: match.index + whole.length,
@@ -308,7 +311,7 @@ function linkReferencesIn(node: Parent, options: ReferenceLinkOptions): void {
   const next: Parent["children"] = [];
   let changed = false;
   for (const child of node.children) {
-    if (child.type === "text") {
+    if (child.type === "text" && child.data?.hName === undefined) {
       const replacement = splitTextNode(child, options);
       if (replacement !== null) {
         next.push(...replacement);
