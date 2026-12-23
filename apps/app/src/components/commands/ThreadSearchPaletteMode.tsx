@@ -426,10 +426,11 @@ export function ThreadSearchPaletteMode({
   };
 
   const isLoading =
-    searchable &&
-    (!searchResultsAreCurrent ||
-      threadSearch.isDebouncing ||
-      threadSearch.isLoading);
+    (searchable &&
+      (!searchResultsAreCurrent ||
+        threadSearch.isDebouncing ||
+        threadSearch.isLoading)) ||
+    referenceSearch.isPending;
   let emptyMessage: string | null = null;
   if (result.rows.length === 0 && referenceRows.length === 0) {
     emptyMessage =

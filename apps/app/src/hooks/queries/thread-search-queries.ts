@@ -13,6 +13,7 @@ import {
 
 const THREAD_SEARCH_STALE_TIME_MS = 10_000;
 const THREAD_SEARCH_DEBOUNCE_MS = 150;
+const REFERENCE_DEBOUNCE_MS = 80;
 export const THREAD_SEARCH_LIMIT_PER_GROUP = 20;
 const THREAD_SEARCH_MIN_NON_WHITESPACE_CHARS = 2;
 
@@ -108,6 +109,8 @@ export function useThreadReferenceSearch({
   return {
     data: isReference ? result.data : undefined,
     isReference,
-    isPending: isReference && result.isPending,
+    isPending: isDebouncing
+      ? parseThreadReferences(query.trim()).length > 0
+      : isReference && result.isPending,
   };
 }
