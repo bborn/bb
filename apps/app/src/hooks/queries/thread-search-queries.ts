@@ -97,8 +97,10 @@ export function useThreadReferenceSearch({
   active,
   query,
 }: UseThreadReferenceSearchArgs): UseThreadReferenceSearchResult {
-  const trimmedQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(query, REFERENCE_DEBOUNCE_MS);
+  const trimmedQuery = debouncedQuery.trim();
   const isReference = active && parseThreadReferences(trimmedQuery).length > 0;
+  const isDebouncing = active && query.trim() !== trimmedQuery;
   const result = useQuery<ThreadReferenceSearchResponse>({
     queryKey: threadReferenceSearchQueryKey(trimmedQuery),
     queryFn: ({ signal }) =>
