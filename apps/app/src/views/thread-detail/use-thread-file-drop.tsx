@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 
 const THREAD_DROP_ROOT_SELECTOR = "[data-thread-window]";
+const DRAG_IDLE_HIDE_MS = 400;
 const OWN_DROP_TARGET_SELECTOR = "[data-promptbox], [data-file-drop-target]";
 
 export function dataTransferHasFiles(
@@ -47,47 +48,52 @@ export function useThreadFileDrop({
       THREAD_DROP_ROOT_SELECTOR,
     );
     if (!root) return;
-    let depth = 0;
-    const reset = () => {
-      depth = 0;
+    let hideTimer: number | undefined;
+    const hide = () => {
+      window.clearTimeout(hideTimer);
       setRect(null);
     };
+    const show = () => {
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(hide, DRAG_IDLE_HIDE_MS);
+      setRect((current) => current ?? root.getBoundingClientRect());
+    };
+    const inRoot = (target: EventTarget | null) =>
+      target instanceof Node && root.contains(target);
     const onDragEnter = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return;
-      depth += 1;
-      setRect(root.getBoundingClientRect());
+      if (inRoot(event.target)) show();
+      else hide();
     };
     const onDragOver = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return;
+      if (!inRoot(event.target)) {
+        hide();
+        return;
+      }
+      show();
       if (handledByOwnTarget(event.target)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     };
-    const onDragLeave = (event: DragEvent) => {
-      if (!dataTransferHasFiles(event.dataTransfer)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setRect(null);
-    };
     const onDrop = (event: DragEvent) => {
+      hide();
       if (!dataTransferHasFiles(event.dataTransfer)) return;
-      reset();
-      if (handledByOwnTarget(event.target)) return;
+      if (!inRoot(event.target) || handledByOwnTarget(event.target)) return;
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length > 0) void onFilesRef.current(files);
     };
-    root.addEventListener("dragenter", onDragEnter);
-    root.addEventListener("dragover", onDragOver);
-    root.addEventListener("dragleave", onDragLeave);
-    root.addEventListener("drop", onDrop);
-    window.addEventListener("dragend", reset);
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragend", hide);
     return () => {
-      root.removeEventListener("dragenter", onDragEnter);
-      root.removeEventListener("dragover", onDragOver);
-      root.removeEventListener("dragleave", onDragLeave);
-      root.removeEventListener("drop", onDrop);
-      window.removeEventListener("dragend", reset);
-      setRect(null);
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragend", hide);
+      hide();
     };
   }, [enabled, onFilesRef]);
 

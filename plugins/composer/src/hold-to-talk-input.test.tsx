@@ -169,6 +169,27 @@ describe("useHoldToTalk on the composer input", () => {
     expect(menu.defaultPrevented).toBe(true);
   });
 
+  it("lets the next tap through right after a hold ends", () => {
+    const handlers = createHandlers();
+    const { rerender } = render(
+      <Harness voiceState="idle" handlers={handlers} />,
+    );
+
+    press();
+    advance(450);
+    rerender(<Harness voiceState="recording" handlers={handlers} />);
+    advance(1_200);
+    fireEvent(window, pointerEvent("pointerup"));
+    const holdEnd = new Event("touchend", { cancelable: true });
+    window.dispatchEvent(holdEnd);
+    expect(holdEnd.defaultPrevented).toBe(true);
+
+    window.dispatchEvent(new Event("touchstart"));
+    const tapEnd = new Event("touchend", { cancelable: true });
+    window.dispatchEvent(tapEnd);
+    expect(tapEnd.defaultPrevented).toBe(false);
+  });
+
   it("lets a drag scroll instead of recording", () => {
     const handlers = createHandlers();
     render(<Harness voiceState="idle" handlers={handlers} />);

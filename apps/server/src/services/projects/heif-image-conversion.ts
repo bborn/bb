@@ -16,6 +16,7 @@ const HEIF_CONVERTERS: readonly HeifConverter[] = [
     args: (input, output) => ["-s", "format", "jpeg", input, "--out", output],
     platforms: ["darwin"],
   },
+  { command: "magick", args: (input, output) => [`${input}[0]`, output] },
   {
     command: "ffmpeg",
     args: (input, output) => [
@@ -32,7 +33,6 @@ const HEIF_CONVERTERS: readonly HeifConverter[] = [
       output,
     ],
   },
-  { command: "magick", args: (input, output) => [`${input}[0]`, output] },
 ];
 
 export async function convertHeifImageToJpeg(
