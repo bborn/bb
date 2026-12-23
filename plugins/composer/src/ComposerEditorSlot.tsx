@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { COARSE_POINTER_TEXT_BASE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ export function ComposerEditorSlot({
   minHeight,
   layout,
   resolveMentionLink,
+  onPointerDown,
 }: {
   editor: Editor | null;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
@@ -44,11 +45,13 @@ export function ComposerEditorSlot({
   minHeight: number;
   layout: ComposerEditorLayout;
   resolveMentionLink: PromptMentionLinkResolver | undefined;
+  onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   return (
     <div
       ref={scrollContainerRef}
       data-promptbox-editor-scroll=""
+      onPointerDown={onPointerDown}
       aria-busy={inputLocked || undefined}
       className={cn(
         "w-full overflow-y-auto bg-transparent px-4 pb-1 pr-14 pt-3 outline-none",

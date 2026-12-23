@@ -35,9 +35,23 @@ export interface HoldToTalkMicButtonProps {
   style?: CSSProperties;
 }
 
+export interface HoldToTalkInputProps {
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+}
+
 export interface HoldToTalk {
   micButtonProps: HoldToTalkMicButtonProps;
+  inputProps: HoldToTalkInputProps;
   overlay: ReactNode;
+}
+
+type HoldSource = "mic" | "input";
+
+interface ArmedInputHold {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  element: HTMLElement;
 }
 
 const TAP_MAX_MS = 250;
@@ -48,6 +62,10 @@ const CLICK_SUPPRESSION_MS = 600;
 const TARGET_SIZE_PX = 60;
 const TARGET_GAP_PX = 14;
 const VIEWPORT_MARGIN_PX = 8;
+const INPUT_HOLD_DELAY_MS = 450;
+const INPUT_HOLD_MOVE_SLOP_PX = 10;
+const INPUT_HOLD_ANCHOR_PX = 44;
+const TEXT_HIT_SLOP_PX = 2;
 
 const MIC_BUTTON_STYLE: CSSProperties = {
   touchAction: "none",
@@ -84,9 +102,68 @@ function isWithin(
   );
 }
 
-export function useHoldToTalk(
-  options: HoldToTalkOptions,
-): HoldToTalk {
+function caretTextRangeAt(
+  root: HTMLElement,
+  clientX: number,
+  clientY: number,
+): Range | null {
+  const doc = root.ownerDocument;
+  let node: Node | null = null;
+  let offset = 0;
+  if (typeof doc.caretPositionFromPoint === "function") {
+    const position = doc.caretPositionFromPoint(clientX, clientY);
+    node = position?.offsetNode ?? null;
+    offset = position?.offset ?? 0;
+  } else if (typeof doc.caretRangeFromPoint === "function") {
+    const range = doc.caretRangeFromPoint(clientX, clientY);
+    node = range?.startContainer ?? null;
+    offset = range?.startOffset ?? 0;
+  }
+  if (node === null || node.nodeType !== Node.TEXT_NODE) return null;
+  if (!root.contains(node)) return null;
+  const length = node.textContent?.length ?? 0;
+  if (length === 0) return null;
+  const start = Math.min(Math.max(0, offset - 1), length - 1);
+  const range = doc.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, Math.min(length, start + 2));
+  return range;
+}
+
+export function isPointOverText(
+  root: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  if ((root.textContent ?? "").trim() === "") return false;
+  const range = caretTextRangeAt(root, clientX, clientY);
+  if (range === null) return false;
+  return Array.from(range.getClientRects()).some(
+    (rect) =>
+      clientX >= rect.left - TEXT_HIT_SLOP_PX &&
+      clientX <= rect.right + TEXT_HIT_SLOP_PX &&
+      clientY >= rect.top - TEXT_HIT_SLOP_PX &&
+      clientY <= rect.bottom + TEXT_HIT_SLOP_PX,
+  );
+}
+
+function pointAnchorRect(clientX: number, clientY: number): DOMRect {
+  const left = clientX - INPUT_HOLD_ANCHOR_PX / 2;
+  const top = clientY - INPUT_HOLD_ANCHOR_PX / 2;
+  const box = {
+    left,
+    top,
+    width: INPUT_HOLD_ANCHOR_PX,
+    height: INPUT_HOLD_ANCHOR_PX,
+    right: left + INPUT_HOLD_ANCHOR_PX,
+    bottom: top + INPUT_HOLD_ANCHOR_PX,
+    x: left,
+    y: top,
+  };
+  return { ...box, toJSON: () => box };
+}
+
+export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalk {
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -114,6 +191,10 @@ export function useHoldToTalk(
   const suppressClickUntilRef = useRef(0);
   const heldTimeoutRef = useRef<number | null>(null);
   const stopTimeoutRef = useRef<number | null>(null);
+  const holdSourceRef = useRef<HoldSource>("mic");
+  const [heldSource, setHeldSource] = useState<HoldSource | null>(null);
+  const armedInputRef = useRef<ArmedInputHold | null>(null);
+  const disarmInputRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (voiceState === "recording") {
@@ -133,6 +214,7 @@ export function useHoldToTalk(
       if (stopTimeoutRef.current !== null) {
         window.clearTimeout(stopTimeoutRef.current);
       }
+      disarmInputRef.current?.();
     },
     [],
   );
@@ -208,6 +290,7 @@ export function useHoldToTalk(
       }
       suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESSION_MS;
       setPhase("none");
+      setHeldSource(null);
       setZone("compose");
       zoneRef.current = "compose";
 
@@ -243,7 +326,7 @@ export function useHoldToTalk(
     };
     const handleCancel = (event: PointerEvent) => {
       if (event.pointerId !== holdPointerIdRef.current) return;
-      endHold("compose", true);
+      endHold("compose", holdSourceRef.current === "mic");
     };
 
     window.addEventListener("pointermove", handleMove, { passive: true });
@@ -277,6 +360,7 @@ export function useHoldToTalk(
       } catch {}
 
       suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESSION_MS;
+      holdSourceRef.current = "mic";
       holdPointerIdRef.current = event.pointerId;
       holdStartedAtRef.current = Date.now();
       zoneRef.current = "compose";
@@ -294,6 +378,100 @@ export function useHoldToTalk(
 
       vibrate(8);
       optionsRef.current.startVoiceInput();
+    },
+    [enabled],
+  );
+
+  useEffect(() => {
+    if (heldSource !== "input") return;
+    const element = armedInputRef.current?.element ?? null;
+    const previousUserSelect = element?.style.webkitUserSelect ?? "";
+    if (element) element.style.webkitUserSelect = "none";
+    const block = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    window.addEventListener("touchmove", block, { passive: false });
+    window.addEventListener("touchend", block, { passive: false });
+    window.addEventListener("contextmenu", block);
+    document.addEventListener("selectstart", block);
+    return () => {
+      if (element) element.style.webkitUserSelect = previousUserSelect;
+      window.removeEventListener("touchmove", block);
+      document.removeEventListener("selectstart", block);
+      window.setTimeout(() => {
+        window.removeEventListener("touchend", block);
+        window.removeEventListener("contextmenu", block);
+      }, CLICK_SUPPRESSION_MS);
+    };
+  }, [heldSource]);
+
+  const handleInputPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (!enabled || event.pointerType !== "touch") return;
+      if (event.button !== 0 || event.isPrimary === false) return;
+      if (holdPointerIdRef.current !== null) return;
+      if (
+        voiceStateRef.current === "recording" ||
+        voiceStateRef.current === "transcribing"
+      ) {
+        return;
+      }
+      const element = event.currentTarget;
+      if (isPointOverText(element, event.clientX, event.clientY)) return;
+
+      disarmInputRef.current?.();
+      const armed: ArmedInputHold = {
+        pointerId: event.pointerId,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        element,
+      };
+      armedInputRef.current = armed;
+
+      const disarm = () => {
+        window.clearTimeout(timeout);
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", handleEnd);
+        window.removeEventListener("pointercancel", handleEnd);
+        window.removeEventListener("scroll", handleScroll, true);
+        if (disarmInputRef.current === disarm) disarmInputRef.current = null;
+      };
+      const handleMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== armed.pointerId) return;
+        const distance = Math.hypot(
+          moveEvent.clientX - armed.clientX,
+          moveEvent.clientY - armed.clientY,
+        );
+        if (distance > INPUT_HOLD_MOVE_SLOP_PX) disarm();
+      };
+      const handleEnd = (endEvent: PointerEvent) => {
+        if (endEvent.pointerId === armed.pointerId) disarm();
+      };
+      const handleScroll = () => disarm();
+      const timeout = window.setTimeout(() => {
+        disarm();
+        if (armedInputRef.current !== armed) return;
+        if (!element.isConnected) return;
+        const selection = element.ownerDocument.getSelection();
+        if (selection && !selection.isCollapsed) return;
+        holdSourceRef.current = "input";
+        holdPointerIdRef.current = armed.pointerId;
+        holdStartedAtRef.current = Date.now() - TAP_MAX_MS;
+        suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESSION_MS;
+        zoneRef.current = "compose";
+        setZone("compose");
+        setAnchorRect(pointAnchorRect(armed.clientX, armed.clientY));
+        setHeldSource("input");
+        setPhase("held");
+        vibrate(12);
+        optionsRef.current.startVoiceInput();
+      }, INPUT_HOLD_DELAY_MS);
+
+      window.addEventListener("pointermove", handleMove, { passive: true });
+      window.addEventListener("pointerup", handleEnd);
+      window.addEventListener("pointercancel", handleEnd);
+      window.addEventListener("scroll", handleScroll, true);
+      disarmInputRef.current = disarm;
     },
     [enabled],
   );
@@ -338,6 +516,7 @@ export function useHoldToTalk(
       onContextMenu: handleContextMenu,
       style: enabled ? MIC_BUTTON_STYLE : undefined,
     },
+    inputProps: { onPointerDown: handleInputPointerDown },
     overlay,
   };
 }
