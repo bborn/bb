@@ -22,6 +22,7 @@ import {
 // oxlint-disable-next-line no-restricted-imports
 import {
   mkdir,
+  mkdtemp,
   open,
   opendir,
   readFile,
@@ -29,7 +30,8 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { portableFilename } from "@bb/file-transfer";
 import { resolveContainedPath } from "@bb/process-utils";
 import type { PromptInput } from "@bb/domain";
@@ -37,6 +39,7 @@ import type { UploadedPromptAttachment } from "@bb/server-contract";
 import mimeTypes from "mime-types";
 import { ApiError } from "../../errors.js";
 import { requirePublicProject } from "../lib/entity-lookup.js";
+import { convertHeifImageToJpeg } from "./heif-image-conversion.js";
 
 const HEIF_IMAGE_MIME_TYPES = new Set([
   "image/heic",
@@ -44,6 +47,8 @@ const HEIF_IMAGE_MIME_TYPES = new Set([
   "image/heif",
   "image/heif-sequence",
 ]);
+
+const HEIF_IMAGE_EXTENSIONS = new Set([".heic", ".heif"]);
 
 interface ResolvePromptAttachmentReferencesArgs {
   db: DbConnection;
@@ -263,7 +268,60 @@ function formatMegabytes(bytes: number): string {
 
 function isHeifImageUpload(file: File): boolean {
   const mimeType = (file.type.split(";")[0] ?? "").trim().toLowerCase();
+  if (mimeType === "" || mimeType === "application/octet-stream") {
+    return HEIF_IMAGE_EXTENSIONS.has(extname(file.name).toLowerCase());
+  }
   return HEIF_IMAGE_MIME_TYPES.has(mimeType);
+}
+
+interface AttachmentUpload {
+  name: string;
+  type: string;
+  bytes: Buffer;
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).size > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function convertHeifUpload(file: File): Promise<AttachmentUpload> {
+  const workDir = await mkdtemp(join(tmpdir(), "bb-heif-"));
+  try {
+    const inputPath = join(workDir, "input.heic");
+    const outputPath = join(workDir, "output.jpg");
+    await writeFile(inputPath, Buffer.from(await file.arrayBuffer()));
+    if (!(await convertHeifImageToJpeg(inputPath, outputPath, fileExists))) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        "HEIC images could not be converted on this bb server. Install libheif (heif-dec) or ImageMagick with HEIC support, or convert the image to JPEG or PNG before attaching it.",
+      );
+    }
+    const stem = basename(file.name, extname(file.name)) || "image";
+    return {
+      name: `${stem}.jpg`,
+      type: "image/jpeg",
+      bytes: await readFile(outputPath),
+    };
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+function assertWithinAttachmentLimit(name: string, size: number): void {
+  if (size > PROMPT_ATTACHMENT_MAX_BYTES) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `${name} is ${formatMegabytes(size)}MB, over the ${formatMegabytes(
+        PROMPT_ATTACHMENT_MAX_BYTES,
+      )}MB attachment limit`,
+    );
+  }
 }
 
 export async function storeAttachment(
@@ -272,46 +330,38 @@ export async function storeAttachment(
   projectId: string,
   file: File,
 ): Promise<UploadedPromptAttachment> {
-  if (isHeifImageUpload(file)) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      "HEIC images are not supported. Convert the image to JPEG or PNG before attaching it.",
-    );
-  }
-  const isImage = (file.type || "").startsWith("image/");
-  if (file.size > PROMPT_ATTACHMENT_MAX_BYTES) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      `${file.name} is ${formatMegabytes(file.size)}MB, over the ${formatMegabytes(
-        PROMPT_ATTACHMENT_MAX_BYTES,
-      )}MB attachment limit`,
-    );
-  }
+  assertWithinAttachmentLimit(file.name, file.size);
+  const upload: AttachmentUpload = isHeifImageUpload(file)
+    ? await convertHeifUpload(file)
+    : {
+        name: file.name,
+        type: file.type,
+        bytes: Buffer.from(await file.arrayBuffer()),
+      };
+  assertWithinAttachmentLimit(upload.name, upload.bytes.length);
+  const isImage = (upload.type || "").startsWith("image/");
 
   const dir = projectAttachmentDir(dataDir, projectId);
   await mkdir(dir, { recursive: true });
 
-  const storedName = buildStoredFilename(file.name);
-  const bytes = Buffer.from(await file.arrayBuffer());
+  const storedName = buildStoredFilename(upload.name);
   await writeInventoriedAttachment(
     db,
     dataDir,
     projectId,
     storedName,
-    bytes,
-    file.name,
-    file.type || null,
+    upload.bytes,
+    upload.name,
+    upload.type || null,
   );
 
   return {
     type: isImage ? "localImage" : "localFile",
     sourceProjectId: projectId,
     path: storedName,
-    name: file.name,
-    mimeType: file.type || undefined,
-    sizeBytes: file.size,
+    name: upload.name,
+    mimeType: upload.type || undefined,
+    sizeBytes: upload.bytes.length,
   };
 }
 
