@@ -25,6 +25,7 @@ import {
   buildPluginComposerCommandActions,
   buildFocusedSurfacePaletteActions,
 } from "@/lib/command-palette/palette-plugin-actions";
+import { isThreadReferenceAction } from "@/lib/command-palette/palette-thread-reference";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { isEditableKeyboardTarget } from "@/lib/app-keybindings";
@@ -185,7 +186,9 @@ export function CommandPaletteDialog({
   }, [actions, pluginCommandIds]);
 
   const chooseAction = useCallback((action: PaletteAction) => {
-    setRecents((current) => recordPaletteRecent(current, action.id));
+    if (!isThreadReferenceAction(action)) {
+      setRecents((current) => recordPaletteRecent(current, action.id));
+    }
     if (action.id === THREAD_SEARCH_ACTION_ID) {
       action.run();
       return;

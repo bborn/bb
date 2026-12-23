@@ -1101,6 +1101,28 @@ describe("@bb/sdk", () => {
     ]);
   });
 
+  it("finds threads by a pasted reference", async () => {
+    const response = { references: [], results: [] };
+    const queue = createFetchQueue([{ body: response }]);
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: queue.fetch,
+        runtime: "node",
+      }),
+    });
+
+    await expect(
+      sdk.threads.findByReference({ query: "bb/test-suite-speed" }),
+    ).resolves.toEqual(response);
+    expect(queue.requests).toEqual([
+      {
+        method: "GET",
+        url: "http://bb.test/api/v1/threads/by-reference?query=bb%2Ftest-suite-speed",
+      },
+    ]);
+  });
+
   it("routes canonical terminal calls across every scope and by terminal ID", async () => {
     const session = makeTerminalSession();
     const queue = createFetchQueue([

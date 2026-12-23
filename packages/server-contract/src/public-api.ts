@@ -281,6 +281,8 @@ import {
   type ThreadCascadeListResponse,
   type ThreadPluginMetadataQuery,
   type ThreadPluginMetadataResponse,
+  type ThreadReferenceSearchQuery,
+  type ThreadReferenceSearchResponse,
   type ThreadSearchQuery,
   type ThreadSearchResponse,
   type ThreadStorageFileListResponse,
@@ -401,6 +403,7 @@ import {
   sidebarThreadPageQuerySchema,
   threadOpenRequestSchema,
   threadPaneActionRequestSchema,
+  threadReferenceSearchQuerySchema,
   threadSearchQuerySchema,
   threadStorageFilesQuerySchema,
   threadStoragePathsQuerySchema,
@@ -1552,6 +1555,14 @@ export const publicApiRoutes = {
         threadSearchQuerySchema,
       ),
       response: jsonResponse<ThreadSearchResponse>(),
+    }),
+    findByReference: defineRoute({
+      path: "/threads/by-reference",
+      method: "get",
+      request: queryRequest<EmptyInput, ThreadReferenceSearchQuery>(
+        threadReferenceSearchQuerySchema,
+      ),
+      response: jsonResponse<ThreadReferenceSearchResponse>(),
     }),
     resolveMentions: defineRoute({
       path: "/threads/resolve-mentions",
