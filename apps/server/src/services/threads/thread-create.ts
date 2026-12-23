@@ -329,6 +329,19 @@ function requireLiveSourceThread(
   return sourceThread;
 }
 
+/** The only provider whose sessions live in transcripts a new thread can pick up by id. */
+const RESUMABLE_PROVIDER_ID = "claude-code";
+
+function assertResumableProvider(providerId: string): void {
+  if (providerId !== RESUMABLE_PROVIDER_ID) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `resumeProviderSessionId is only supported for ${RESUMABLE_PROVIDER_ID} threads`,
+    );
+  }
+}
+
 /**
  * Creates the thread row and hands its first message to the dispatch
  * checkpoint.
@@ -543,7 +556,13 @@ async function createPendingThreadAndAttemptFirstDispatch(
   }
   const startContext: PendingThreadStartContext = {
     environmentIntent: args.environmentIntent,
-    fork: args.fork?.descriptor ?? null,
+    // A thread that continues a session started outside bb forks it: the SDK copies the session's transcript into
+    // a new session in the same project folder, so the conversation carries on there.
+    fork:
+      args.fork?.descriptor ??
+      (args.request.resumeProviderSessionId !== undefined
+        ? { sourceProviderThreadId: args.request.resumeProviderSessionId }
+        : null),
     ...(args.providerInput !== undefined
       ? { providerInput: args.providerInput }
       : {}),
@@ -956,6 +975,9 @@ export async function createThreadFromRequest(
     );
   }
 
+  if (request.resumeProviderSessionId !== undefined) {
+    assertResumableProvider(request.providerId);
+  }
   const createArgs = {
     environmentId,
     environmentIntent,
