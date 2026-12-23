@@ -17,6 +17,7 @@ import type {
   QuestionAnswer,
 } from "@bb/shared-ui/question-form-state";
 import { ThreadQuestionFormHost } from "./ThreadQuestionFormHost";
+import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { LazyPluginMarkdown } from "@/components/plugin/lazy-plugin-renderers";
 import { LazyMarkdownHtml } from "@/components/ui/lazy-markdown-html";
@@ -147,6 +148,97 @@ function getButtonByText(
   }
   return button;
 }
+
+describe("references in a question", () => {
+  function renderWithReferences(onOpenLocalFileLink: () => boolean) {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = renderReact(
+      <AppCommandProvider>
+        <ThreadTimelineNavigationProvider
+          environmentId="env_1"
+          hostId="host_1"
+          onOpenLocalFileLink={onOpenLocalFileLink}
+          references={{
+            github: { owner: "bborn", repo: "bb" },
+            linear: [{ workspace: "offerlabhq", teams: ["OL"] }],
+          }}
+          resolveMentionLink={() => null}
+          threadId="thr_1"
+          workspaceRootPath="/work/repo"
+        >
+          <ThreadQuestionFormHost density="default" promptShownAbove={null}>
+            <QuestionForm
+              questions={[
+                {
+                  ...singleSelect.questions[0]!,
+                  prompt: "Use research/super-bowl-outreach-2026-12-23.md?",
+                  options: [
+                    {
+                      value: "a",
+                      label: "Send",
+                      description:
+                        "Tracked in OL-4957 and #155, notes in docs/plan.md.",
+                    },
+                    { value: "b", label: "Wait" },
+                  ],
+                },
+              ]}
+              disabled={false}
+              cancelDisabled={false}
+              onSubmit={(answers) => submit({ answers })}
+              onCancel={async () => {}}
+            />
+          </ThreadQuestionFormHost>
+        </ThreadTimelineNavigationProvider>
+      </AppCommandProvider>,
+    );
+    return slot;
+  }
+
+  it("opens a file path from the question text without choosing an option", async () => {
+    const onOpen = vi.fn(() => true);
+    const slot = renderWithReferences(onOpen);
+    const link = await slot.findByRole("link", {
+      name: /research\/super-bowl-outreach-2026-12-23\.md/u,
+    });
+    fireEvent.click(link);
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/work/repo/research/super-bowl-outreach-2026-12-23.md",
+      }),
+    );
+    expect(getButtonByText(slot, "Send").getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
+  it("links references in an option description and keeps the click off the option", async () => {
+    const onOpen = vi.fn(() => true);
+    const slot = renderWithReferences(onOpen);
+    const linear = await slot.findByRole("link", { name: "OL-4957" });
+    expect(linear.getAttribute("href")).toBe(
+      "https://linear.app/offerlabhq/issue/OL-4957",
+    );
+    expect(slot.getByRole("link", { name: "#155" }).getAttribute("href")).toBe(
+      "https://github.com/bborn/bb/pull/155",
+    );
+    fireEvent.click(slot.getByRole("link", { name: "docs/plan.md" }));
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/work/repo/docs/plan.md" }),
+    );
+    expect(getButtonByText(slot, "Send").getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
+  it("still selects the option when the description text is clicked", async () => {
+    const slot = renderWithReferences(() => true);
+    fireEvent.click(await slot.findByText(/Tracked in/u));
+    expect(getButtonByText(slot, "Send").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+});
 
 describe("answering a single-select question", () => {
   it("renders a Markdown plan and submits the selected answer", async () => {

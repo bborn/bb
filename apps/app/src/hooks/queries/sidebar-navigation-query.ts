@@ -171,3 +171,43 @@ export function useSidebarNavigationThreadSelection<T>(
     ),
   );
 }
+
+function selectProjectGitRemoteUrl(
+  navigation: SidebarBootstrapResponse,
+  projectId: string,
+): string | null {
+  if (projectId === PERSONAL_PROJECT_ID) {
+    return navigation.personalProject.gitRemoteUrl;
+  }
+  return (
+    navigation.projects.find((project) => project.id === projectId)
+      ?.gitRemoteUrl ?? null
+  );
+}
+
+export function useCachedProjectGitRemoteUrl(
+  projectId: string | undefined,
+): string | null {
+  const select = useCallback(
+    (navigation: SidebarBootstrapResponse) =>
+      projectId === undefined
+        ? null
+        : selectProjectGitRemoteUrl(navigation, projectId),
+    [projectId],
+  );
+  const full = useQuery({
+    queryKey: sidebarNavigationQueryKey(),
+    queryFn: ({ signal }) => fetchSidebarNavigation(signal),
+    enabled: false,
+    select,
+  });
+  const compact = useQuery({
+    queryKey: compactSidebarNavigationQueryKey(
+      DEFAULT_SIDEBAR_THREAD_PAGE_LIMIT,
+    ),
+    queryFn: ({ signal }) => fetchSidebarNavigation(signal, true),
+    enabled: false,
+    select,
+  });
+  return full.data ?? compact.data ?? null;
+}

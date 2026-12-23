@@ -126,6 +126,7 @@ import {
 } from "@/components/secondary-panel/lazySecondaryPanelComponents";
 import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
 import { createFileOpenerOriginalTab } from "@/components/plugin/file-opener-tabs";
+import { useThreadReferenceLinks } from "@/hooks/useThreadReferenceLinks";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import {
   resolveThreadEnvironmentAccess,
@@ -266,6 +267,7 @@ function ThreadDetailViewInternal(
   props: ThreadRoutePathArgs & { timelineEnabled: boolean },
 ) {
   const { projectId, threadId, timelineEnabled } = props;
+  const referenceLinks = useThreadReferenceLinks(projectId);
   const {
     isFocused,
     isMaximized: isPaneMaximized,
@@ -1690,6 +1692,7 @@ function ThreadDetailViewInternal(
         environmentId={thread.environmentId}
         hostId={environment?.hostId ?? null}
         onOpenLocalFileLink={handleOpenTimelineLocalFileLink}
+        references={referenceLinks}
         resolveMentionLink={resolveMentionLink}
         threadId={thread.id}
         workspaceRootPath={environment?.path ?? undefined}
