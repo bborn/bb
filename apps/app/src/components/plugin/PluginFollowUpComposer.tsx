@@ -122,7 +122,7 @@ export function FollowUpComposerBox({
     () => ({
       ...providedHost,
       focus: () => {
-        promptBoxRef.current?.focusEnd();
+        promptBoxRef.current?.focusEnd({ userRequested: true });
       },
     }),
     [providedHost],

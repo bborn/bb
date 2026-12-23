@@ -14,7 +14,6 @@ import {
   experimental_useProviders as useProviders,
   experimental_useThread as useThread,
 } from "@get-bb/plugin-sdk/app";
-import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 
 function copyableText(message: ThreadChatMessageReference): string {
   return message.role === "user" ? message.text.trim() : message.text;
@@ -58,12 +57,6 @@ function addToChat(
   text: string,
   attachments: readonly ComposerAttachment[] = [],
 ): void {
-  if (
-    window.matchMedia(COMPACT_VIEWPORT_QUERY).matches &&
-    document.activeElement instanceof HTMLElement
-  ) {
-    document.activeElement.blur();
-  }
   composer.replace((current) =>
     experimental_appendQuoteToDraft(current, text, attachments),
   );

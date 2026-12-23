@@ -1452,13 +1452,36 @@ describe("ComposerBox controlled value sync", () => {
     }
   });
 
-  it("does not honor focus-end requests on coarse pointers", async () => {
+  it("ignores passive focus-end on coarse pointers", async () => {
+    const restoreMatchMedia = mockPointerCoarse(true);
+    try {
+      const promptBoxRef = createRef<PromptBoxHandle>();
+      render(
+        <ControlledComposerBox {...createPromptBoxProps({ promptBoxRef })} />,
+      );
+
+      await waitFor(() => expect(promptBoxRef.current).not.toBeNull());
+      const outsideTarget = document.createElement("button");
+      document.body.append(outsideTarget);
+      outsideTarget.focus();
+
+      promptBoxRef.current?.focusEnd();
+
+      expect(document.activeElement).toBe(outsideTarget);
+      outsideTarget.remove();
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
+  it("focuses at the end for a user focus request on coarse pointers", async () => {
     const restoreMatchMedia = mockPointerCoarse(true);
     try {
       const promptBoxRef = createRef<PromptBoxHandle>();
       const baseProps = createPromptBoxProps({
         focusEndKey: 0,
         promptBoxRef,
+        value: "",
       });
       const view = render(<ControlledComposerBox {...baseProps} />);
 
@@ -1467,10 +1490,19 @@ describe("ComposerBox controlled value sync", () => {
       document.body.append(outsideTarget);
       outsideTarget.focus();
 
-      view.rerender(<ControlledComposerBox {...baseProps} focusEndKey={1} />);
-      promptBoxRef.current?.focusEnd();
+      view.rerender(
+        <ControlledComposerBox
+          {...baseProps}
+          value={"> quoted line\n"}
+          focusEndKey={1}
+        />,
+      );
 
-      expect(document.activeElement).toBe(outsideTarget);
+      await waitForPromptFocus();
+      const selection = window.getSelection();
+      const editor = getPromptEditorElement();
+      expect(selection?.isCollapsed).toBe(true);
+      expect(editor?.contains(selection?.anchorNode ?? null)).toBe(true);
       outsideTarget.remove();
     } finally {
       restoreMatchMedia();

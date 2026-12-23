@@ -53,7 +53,9 @@ export function blurActiveKeyboardInputBeforeOverlayOpen(): void {
 }
 
 export function blurActiveKeyboardInputBeforeOverlayClose(): void {
-  blurActiveKeyboardInputWithin(null);
+  if (typeof document === "undefined") return;
+  const overlay = document.activeElement?.closest("[data-bb-portaled-overlay]");
+  if (overlay) blurActiveKeyboardInputWithin(overlay);
 }
 
 export function preventOverlayTriggerSelection(event: MouseEvent): void {

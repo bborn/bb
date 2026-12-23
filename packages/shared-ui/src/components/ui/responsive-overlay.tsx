@@ -611,7 +611,13 @@ export function usePersistentOverlayFocus({
     if (previousOpenRef.current && !open) {
       onBeforeCloseAutoFocus?.();
       const returnFocus = returnFocusRef.current;
+      const activeElement = returnFocus?.ownerDocument.activeElement ?? null;
+      const focusTakenElsewhere =
+        activeElement instanceof HTMLElement &&
+        activeElement !== activeElement.ownerDocument.body &&
+        panelRef.current?.contains(activeElement) !== true;
       if (
+        !focusTakenElsewhere &&
         returnFocus?.isConnected &&
         returnFocus.closest('[aria-hidden="true"], [inert]') === null
       ) {
@@ -639,7 +645,7 @@ export function usePersistentOverlayFocus({
     }
     previousOpenRef.current = open;
     return cancelDeferredFocus;
-  }, [onAfterCloseAutoFocus, onBeforeCloseAutoFocus, open]);
+  }, [onAfterCloseAutoFocus, onBeforeCloseAutoFocus, open, panelRef]);
 }
 
 type PersistentDrawerDrag = {
@@ -686,7 +692,8 @@ export function PersistentResponsiveDrawerShell({
     onOpenChangeRef.current(false);
   }, []);
   const prepareCloseAutoFocus = React.useCallback(() => {
-    blurActiveKeyboardInputWithin(panelRef.current);
+    const panel = panelRef.current;
+    if (panel !== null) blurActiveKeyboardInputWithin(panel);
     resetDrawerKeyboardStyles(panelRef.current);
   }, []);
 
