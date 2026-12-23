@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { QUESTION_FILES_EVENT } from "@bb/shared-ui/question-form";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 
 const THREAD_DROP_ROOT_SELECTOR = "[data-thread-window]";
@@ -28,18 +29,37 @@ function handledByOwnTarget(target: EventTarget | null): boolean {
 
 export interface ThreadFileDropOptions {
   enabled: boolean;
-  onFiles: (files: File[]) => unknown;
+  onFiles: (files: File[], root: HTMLElement) => unknown;
+  accepts?: (root: HTMLElement) => boolean;
+  label?: string;
+}
+
+export function dispatchQuestionFiles(
+  root: HTMLElement,
+  files: File[],
+): boolean {
+  const form = root.querySelector("[data-question-accepts-files]");
+  if (!form) return false;
+  const event = new CustomEvent(QUESTION_FILES_EVENT, {
+    detail: files,
+    cancelable: true,
+  });
+  form.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 export function useThreadFileDrop({
   enabled,
   onFiles,
+  accepts,
+  label = "Drop to attach to your message",
 }: ThreadFileDropOptions): {
   anchorRef: RefObject<HTMLSpanElement | null>;
   overlay: ReactNode;
 } {
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const onFilesRef = useLatestRef(onFiles);
+  const acceptsRef = useLatestRef(accepts);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
@@ -59,7 +79,9 @@ export function useThreadFileDrop({
       setRect((current) => current ?? root.getBoundingClientRect());
     };
     const inRoot = (target: EventTarget | null) =>
-      target instanceof Node && root.contains(target);
+      target instanceof Node &&
+      root.contains(target) &&
+      (acceptsRef.current?.(root) ?? true);
     const onDragEnter = (event: DragEvent) => {
       if (!dataTransferHasFiles(event.dataTransfer)) return;
       if (inRoot(event.target)) show();
@@ -82,7 +104,7 @@ export function useThreadFileDrop({
       if (!inRoot(event.target) || handledByOwnTarget(event.target)) return;
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files ?? []);
-      if (files.length > 0) void onFilesRef.current(files);
+      if (files.length > 0) void onFilesRef.current(files, root);
     };
     window.addEventListener("dragenter", onDragEnter);
     window.addEventListener("dragover", onDragOver);
@@ -95,7 +117,7 @@ export function useThreadFileDrop({
       window.removeEventListener("dragend", hide);
       hide();
     };
-  }, [enabled, onFilesRef]);
+  }, [acceptsRef, enabled, onFilesRef]);
 
   const overlay =
     rect === null
@@ -112,7 +134,7 @@ export function useThreadFileDrop({
               height: rect.height,
             }}
           >
-            Drop to attach to your message
+            {label}
           </div>,
           document.body,
         );

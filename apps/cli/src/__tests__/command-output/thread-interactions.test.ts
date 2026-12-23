@@ -126,6 +126,58 @@ describe("bb thread interactions command output", () => {
     ]);
   });
 
+  it("bb thread interactions answer --image sends the images to the agent right after the answer", async () => {
+    const interaction = fixtures.makePendingInteraction({
+      id: "int-question-image",
+      providerId: "claude-code",
+      threadId: "thread-question-image",
+      payload: fixtures.makeUserQuestionPayload(),
+    });
+    const calls: string[] = [];
+    const resolveInteraction = vi.fn(async () => {
+      calls.push("resolve");
+      return { ...interaction, status: "resolving" as const };
+    });
+    const send = vi.fn(async () => {
+      calls.push("send");
+      return { ok: true, delivery: "sent", seq: 1 };
+    });
+    stubServerApi({
+      "v1.threads.:id.interactions.:interactionId.$get": async () =>
+        interaction,
+      "v1.threads.:id.interactions.:interactionId.resolve.$post":
+        resolveInteraction,
+      "v1.threads.:id.send.$post": send,
+    });
+
+    await runCommand(
+      [
+        "thread",
+        "interactions",
+        "answer",
+        "int-question-image",
+        "thread-question-image",
+        "--choice",
+        "staging",
+        "--image",
+        "attachments/sketch.png",
+      ],
+      register,
+    );
+
+    expect(calls).toEqual(["resolve", "send"]);
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      param: { id: "thread-question-image" },
+      json: {
+        input: [
+          { type: "text", text: "Attached to my answer:", mentions: [] },
+          { type: "localImage", path: "attachments/sketch.png" },
+        ],
+        mode: "steer-if-supported",
+      },
+    });
+  });
+
   it("bb thread interactions answer resolves multi-question interactions with explicit question ids", async () => {
     const getInteraction = vi.fn(async () =>
       fixtures.makePendingInteraction({

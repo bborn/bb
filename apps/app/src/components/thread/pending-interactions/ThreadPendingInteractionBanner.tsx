@@ -44,11 +44,13 @@ import { cn } from "@bb/shared-ui/lib/utils";
 interface ThreadPendingInteractionBannersProps {
   interactions: readonly PendingInteraction[];
   threadId: string;
+  projectId?: string;
 }
 
 interface PendingInteractionBannerProps {
   interaction: PendingInteraction;
   threadId: string;
+  projectId?: string;
   collapsedByDefault: boolean;
 }
 
@@ -69,6 +71,7 @@ interface UserQuestionPendingInteractionBannerProps {
   interaction: PendingInteraction;
   questions: readonly PendingInteractionUserQuestionQuestion[];
   threadId: string;
+  projectId?: string;
   collapsedByDefault: boolean;
 }
 
@@ -105,12 +108,14 @@ interface ApprovalDecisionSubmission {
 export function ThreadPendingInteractionBanners({
   interactions,
   threadId,
+  projectId,
 }: ThreadPendingInteractionBannersProps) {
   return interactions.map((interaction, index) => (
     <PendingInteractionBanner
       key={interaction.id}
       interaction={interaction}
       threadId={threadId}
+      projectId={projectId}
       collapsedByDefault={index > 0}
     />
   ));
@@ -119,6 +124,7 @@ export function ThreadPendingInteractionBanners({
 function PendingInteractionBanner({
   interaction,
   threadId,
+  projectId,
   collapsedByDefault,
 }: PendingInteractionBannerProps) {
   const request = classifyInteractionRequest(interaction);
@@ -140,6 +146,7 @@ function PendingInteractionBanner({
           interaction={interaction}
           questions={request.questions}
           threadId={threadId}
+          projectId={projectId}
           collapsedByDefault={collapsedByDefault}
         />
       );
@@ -328,6 +335,7 @@ function ThreadUserQuestionPendingInteractionBanner({
   interaction,
   questions,
   threadId,
+  projectId,
   collapsedByDefault,
 }: UserQuestionPendingInteractionBannerProps) {
   const isResolving = interaction.status === "resolving";
@@ -346,6 +354,7 @@ function ThreadUserQuestionPendingInteractionBanner({
           isResolving={isResolving}
           questions={questions}
           threadId={threadId}
+          projectId={projectId}
         />
       )}
     </PendingInteractionShell>
