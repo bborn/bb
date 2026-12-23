@@ -77,10 +77,12 @@ function QuestionAttachmentRow({
   attachments,
   disabled,
   label,
+  needsText,
 }: {
   attachments: QuestionInputAttachments;
   disabled: boolean;
   label: string;
+  needsText: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
@@ -129,6 +131,11 @@ function QuestionAttachmentRow({
       />
       {attachments.busy ? (
         <span className="text-xs text-muted-foreground">Uploading…</span>
+      ) : null}
+      {needsText ? (
+        <span className="text-xs text-muted-foreground">
+          Add a few words to send with the images.
+        </span>
       ) : null}
       {attachments.error ? (
         <span role="alert" className="text-xs text-destructive-text">
@@ -571,6 +578,9 @@ function QuestionInputBlock({
           attachments={attachments}
           disabled={disabled}
           label={freeTextLabel}
+          needsText={
+            attachments.items.length > 0 && state.otherText.trim() === ""
+          }
         />
       ) : null}
     </fieldset>
@@ -617,11 +627,25 @@ export function QuestionForm({
   const currentQuestion = questions[currentIndex] ?? null;
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === totalQuestions - 1;
-  const canSubmit = useMemo(
-    () => areRequiredQuestionsAnswered(questions, formState),
-    [formState, questions],
+  const imagesNeedText = useMemo(
+    () =>
+      attachments !== undefined &&
+      questions.some((question) => {
+        const state = answerStateFor(formState, question);
+        return (
+          state.otherSelected &&
+          state.otherText.trim() === "" &&
+          attachments.itemsFor(question.id).length > 0
+        );
+      }),
+    [attachments, formState, questions],
   );
-  const navigationDisabled = disabled || voiceBusy;
+  const canSubmit = useMemo(
+    () => areRequiredQuestionsAnswered(questions, formState) && !imagesNeedText,
+    [formState, imagesNeedText, questions],
+  );
+  const navigationDisabled =
+    disabled || voiceBusy || attachments?.busy === true;
   const cancelBlocked = cancelDisabled || settledAction !== null;
 
   const updateQuestionState = useCallback(
@@ -762,7 +786,11 @@ export function QuestionForm({
       attachments.onAdd(currentQuestion.id, files);
     };
     element.addEventListener(QUESTION_FILES_EVENT, onFiles);
-    return () => element.removeEventListener(QUESTION_FILES_EVENT, onFiles);
+    element.setAttribute("data-question-accepts-files", "");
+    return () => {
+      element.removeEventListener(QUESTION_FILES_EVENT, onFiles);
+      element.removeAttribute("data-question-accepts-files");
+    };
   }, [attachments, currentQuestion, disabled, formState, handleSelectOther]);
 
   if (!currentQuestion) return null;
@@ -775,11 +803,6 @@ export function QuestionForm({
       ref={formRef}
       tabIndex={-1}
       data-question-form
-      data-question-accepts-files={
-        attachments && currentQuestion.allowFreeText && !disabled
-          ? ""
-          : undefined
-      }
       onKeyDown={(event) => {
         if (
           event.target !== event.currentTarget ||

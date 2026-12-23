@@ -920,6 +920,15 @@ describe("images in the Other field", () => {
     expect(attachments.onAdd).not.toHaveBeenCalled();
   });
 
+  it("holds the answer while images are still uploading", () => {
+    const attachments = { ...attachmentsFor(), busy: true };
+    const slot = render(singleSelect, { attachments });
+    fireEvent.click(slot.getByRole("button", { name: /SQLite/ }));
+    expect(
+      getButtonByText(slot, "Submit answer").hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
   it("offers no attaching without an attachments host", () => {
     const slot = render(singleSelect);
     fireEvent.keyDown(document.body, { key: "3" });

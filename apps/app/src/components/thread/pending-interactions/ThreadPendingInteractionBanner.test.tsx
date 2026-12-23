@@ -36,28 +36,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/components/thread/composer", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/thread/composer")>()),
-  useDraftAttachmentUploads: ({
-    draft,
-  }: {
-    draft: {
-      addAttachment: (attachment: Record<string, unknown>) => void;
-    } | null;
-  }) => ({
+  useDraftAttachmentUploads: () => ({
     attachmentError: null,
     isAttachingFiles: false,
     setAttachmentError: () => {},
     pendingUploads: [],
-    handleAttachFiles: async (files: File[]) => {
-      for (const file of files) {
-        draft?.addAttachment({
-          type: "localImage",
-          path: `/attachments/${file.name}`,
-          name: file.name,
-          sourceProjectId: "proj_1",
-        });
-      }
-      return [];
-    },
+    handleAttachFiles: async (files: File[]) =>
+      files.map((file) => ({
+        type: "localImage",
+        path: `/attachments/${file.name}`,
+        name: file.name,
+        sourceProjectId: "proj_1",
+      })),
   }),
 }));
 
@@ -685,6 +675,64 @@ describe("images in a question's Other answer", () => {
         },
       ],
     });
+  });
+
+  it("drops the images when the answer moves from Other to a listed option", async () => {
+    const question: PendingInteraction = {
+      ...planReview,
+      id: "pint_switch",
+      resolution: null,
+      payload: {
+        kind: "user_question",
+        questions: [
+          {
+            id: "look",
+            prompt: "Which layout?",
+            shortLabel: "Layout",
+            multiSelect: false,
+            allowFreeText: true,
+            required: true,
+            options: [{ value: "a", label: "Grid", description: "Cards" }],
+          },
+        ],
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ThreadPendingInteractionBanners
+            interactions={[question]}
+            threadId="thr_1"
+            projectId="proj_1"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Other/ }));
+    const picker = document.querySelector<HTMLInputElement>(
+      'input[type="file"][accept="image/*"]',
+    )!;
+    await act(async () => {
+      fireEvent.change(picker, {
+        target: {
+          files: [new File(["x"], "sketch.png", { type: "image/png" })],
+        },
+      });
+    });
+    expect(
+      screen.getByText("Add a few words to send with the images."),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Submit answer" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "GridCards" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
+    });
+    expect(mocks.resolveMutateAsync).toHaveBeenCalled();
+    expect(mocks.sendMutateAsync).not.toHaveBeenCalled();
   });
 
   it("sends no extra message when the answer has no images", async () => {
