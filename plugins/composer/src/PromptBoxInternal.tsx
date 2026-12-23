@@ -3453,6 +3453,7 @@ export function PromptBoxInternal({
               minHeight={minHeight}
               layout={surface === "new-thread" ? "root-compose" : "thread"}
               resolveMentionLink={mentionResolveLink}
+              onPointerDown={holdToTalk.inputProps.onPointerDown}
             />
           </div>
 
