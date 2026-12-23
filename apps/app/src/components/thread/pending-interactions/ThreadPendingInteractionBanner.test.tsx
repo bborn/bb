@@ -31,6 +31,34 @@ import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
 const mocks = vi.hoisted(() => ({
   resolveMutateAsync: vi.fn(async () => ({})),
   stopMutateAsync: vi.fn(async () => undefined),
+  sendMutateAsync: vi.fn(async () => ({})),
+}));
+
+vi.mock("@/components/thread/composer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/thread/composer")>()),
+  useDraftAttachmentUploads: ({
+    draft,
+  }: {
+    draft: {
+      addAttachment: (attachment: Record<string, unknown>) => void;
+    } | null;
+  }) => ({
+    attachmentError: null,
+    isAttachingFiles: false,
+    setAttachmentError: () => {},
+    pendingUploads: [],
+    handleAttachFiles: async (files: File[]) => {
+      for (const file of files) {
+        draft?.addAttachment({
+          type: "localImage",
+          path: `/attachments/${file.name}`,
+          name: file.name,
+          sourceProjectId: "proj_1",
+        });
+      }
+      return [];
+    },
+  }),
 }));
 
 vi.mock(
@@ -42,6 +70,10 @@ vi.mock(
     useStopThread: () => ({
       mutateAsync: mocks.stopMutateAsync,
       mutate: mocks.stopMutateAsync,
+      isPending: false,
+    }),
+    useSendThreadMessage: () => ({
+      mutateAsync: mocks.sendMutateAsync,
       isPending: false,
     }),
   }),
@@ -193,6 +225,7 @@ afterEach(() => {
   resetPluginFrontendBootStateForTest();
   mocks.resolveMutateAsync.mockClear();
   mocks.stopMutateAsync.mockClear();
+  mocks.sendMutateAsync.mockClear();
 });
 
 describe("ThreadPendingInteractionBanner tool-use approval", () => {
@@ -575,6 +608,122 @@ describe("ThreadPendingInteractionBanner collapsed strip", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.stopMutateAsync).toHaveBeenCalledWith("thr_1");
+  });
+});
+
+describe("images in a question's Other answer", () => {
+  it("answers first, then hands the images to the agent as a steer message", async () => {
+    const question: PendingInteraction = {
+      ...planReview,
+      id: "pint_images",
+      resolution: null,
+      payload: {
+        kind: "user_question",
+        questions: [
+          {
+            id: "look",
+            prompt: "Which layout do you want?",
+            shortLabel: "Layout",
+            multiSelect: false,
+            allowFreeText: true,
+            required: true,
+            options: [{ value: "a", label: "Grid", description: "Cards" }],
+          },
+        ],
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ThreadPendingInteractionBanners
+            interactions={[question]}
+            threadId="thr_1"
+            projectId="proj_1"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Other/ }));
+    fireEvent.change(screen.getByLabelText("Layout answer"), {
+      target: { value: "Like this sketch" },
+    });
+    const picker = document.querySelector<HTMLInputElement>(
+      'input[type="file"][accept="image/*"]',
+    )!;
+    await act(async () => {
+      fireEvent.change(picker, {
+        target: {
+          files: [new File(["x"], "sketch.png", { type: "image/png" })],
+        },
+      });
+    });
+    expect(screen.getByText("sketch.png")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
+    });
+    expect(mocks.resolveMutateAsync).toHaveBeenCalledWith({
+      threadId: "thr_1",
+      interactionId: "pint_images",
+      resolution: {
+        kind: "user_answer",
+        answers: { look: { selected: [], freeText: "Like this sketch" } },
+      },
+    });
+    expect(mocks.sendMutateAsync).toHaveBeenCalledWith({
+      id: "thr_1",
+      mode: "steer-if-supported",
+      input: [
+        {
+          type: "text",
+          text: 'Attached to my answer to "Layout":',
+          mentions: [],
+        },
+        {
+          type: "localImage",
+          path: "/attachments/sketch.png",
+          sourceProjectId: "proj_1",
+        },
+      ],
+    });
+  });
+
+  it("sends no extra message when the answer has no images", async () => {
+    const question: PendingInteraction = {
+      ...planReview,
+      id: "pint_plain",
+      resolution: null,
+      payload: {
+        kind: "user_question",
+        questions: [
+          {
+            id: "path",
+            prompt: "Which path?",
+            shortLabel: "Path",
+            multiSelect: false,
+            allowFreeText: true,
+            required: true,
+            options: [{ value: "a", label: "A", description: "Option A" }],
+          },
+        ],
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ThreadPendingInteractionBanners
+            interactions={[question]}
+            threadId="thr_1"
+            projectId="proj_1"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "AOption A" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit answer" }));
+    });
+    expect(mocks.resolveMutateAsync).toHaveBeenCalled();
+    expect(mocks.sendMutateAsync).not.toHaveBeenCalled();
   });
 });
 

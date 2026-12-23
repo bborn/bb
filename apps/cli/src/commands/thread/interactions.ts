@@ -25,6 +25,7 @@ import {
   type PluginExtensionPendingInteraction,
   type PluginPendingInteraction,
   type PendingInteractionUserAnswer,
+  type PromptInput,
   type PendingInteractionApprovalDecision,
   type PendingInteractionGrantablePermissionProfile,
   type PendingInteractionRequestedPermissionProfile,
@@ -34,6 +35,11 @@ import {
 } from "@bb/domain";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
+import {
+  addPromptAttachmentOptions,
+  preparePromptInputs,
+  type PromptAttachmentOptions,
+} from "./helpers.js";
 import { printBorderlessTable } from "../../table.js";
 import {
   collectOption,
@@ -50,7 +56,8 @@ interface ThreadInteractionGrantOptions extends ThreadInteractionTargetOptions {
   scope?: string;
 }
 
-interface ThreadInteractionAnswerOptions extends ThreadInteractionTargetOptions {
+interface ThreadInteractionAnswerOptions
+  extends ThreadInteractionTargetOptions, Partial<PromptAttachmentOptions> {
   choice?: string[];
   text?: string[];
 }
@@ -548,12 +555,29 @@ interface ResolveInteractionArgs {
   json: boolean | undefined;
   successMessage: (args: ResolveInteractionSuccessMessageArgs) => string;
   threadId: string;
+  prepareFollowUp?: () => Promise<PromptInput[]>;
 }
 
 interface ResolveInteractionSuccessMessageArgs {
   interactionId: string;
   resolution: PendingInteractionResolution;
   updated: PendingInteraction;
+}
+
+async function answerAttachmentInputs(args: {
+  getUrl: () => string;
+  threadId: string;
+  attachments: PromptAttachmentOptions;
+}): Promise<PromptInput[]> {
+  if (args.attachments.file.length + args.attachments.image.length === 0) {
+    return [];
+  }
+  return preparePromptInputs({
+    sdk: createCliBbSdk(args.getUrl()),
+    target: { threadId: args.threadId },
+    message: "Attached to my answer:",
+    attachments: args.attachments,
+  });
 }
 
 async function resolveInteraction(args: ResolveInteractionArgs): Promise<void> {
@@ -564,6 +588,7 @@ async function resolveInteraction(args: ResolveInteractionArgs): Promise<void> {
   });
   const resolution = args.buildResolution(interaction);
   const sdk = createCliBbSdk(args.getUrl());
+  const followUp = (await args.prepareFollowUp?.()) ?? [];
   const updated = await sdk.threads.interactions
     .resolve({
       interactionId: args.interactionId,
@@ -576,6 +601,20 @@ async function resolveInteraction(args: ResolveInteractionArgs): Promise<void> {
         error,
       );
     });
+  if (followUp.length > 0) {
+    await sdk.threads
+      .send({
+        threadId: args.threadId,
+        input: followUp,
+        mode: "steer-if-supported",
+      })
+      .catch((error: unknown) => {
+        throw prependErrorContext(
+          `Answered interaction ${args.interactionId}, but failed to send its attachments`,
+          error,
+        );
+      });
+  }
 
   if (args.json) {
     outputJson({ json: args.json }, updated);
@@ -831,9 +870,11 @@ export function registerInteractionCommands(
       ),
     );
 
-  interactions
+  const answer = interactions
     .command("answer <interactionId> [id]")
-    .description("Answer a user-question interaction")
+    .description(
+      "Answer a user-question interaction; --image/--file send attachments to the agent right after the answer",
+    )
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
     .option("--json", "Print machine-readable JSON output")
     .option(
@@ -869,10 +910,20 @@ export function registerInteractionCommands(
             json: opts.json,
             threadId,
             successMessage: formatAnswerResolutionSuccessMessage,
+            prepareFollowUp: () =>
+              answerAttachmentInputs({
+                getUrl,
+                threadId,
+                attachments: {
+                  file: opts.file ?? [],
+                  image: opts.image ?? [],
+                },
+              }),
           });
         },
       ),
     );
+  addPromptAttachmentOptions(answer);
 
   interactions
     .command("respond <interactionId> [id]")

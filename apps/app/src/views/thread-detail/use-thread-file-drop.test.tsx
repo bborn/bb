@@ -2,7 +2,11 @@
 
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useThreadFileDrop } from "./use-thread-file-drop";
+import { QUESTION_FILES_EVENT } from "@bb/shared-ui/question-form";
+import {
+  dispatchQuestionFiles,
+  useThreadFileDrop,
+} from "./use-thread-file-drop";
 
 function Harness({
   enabled = true,
@@ -16,6 +20,21 @@ function Harness({
     <div data-thread-window="">
       <div data-testid="timeline">messages</div>
       <form data-promptbox="" data-testid="composer" />
+      <span ref={drop.anchorRef} hidden />
+      {drop.overlay}
+    </div>
+  );
+}
+
+function AcceptsNothing() {
+  const drop = useThreadFileDrop({
+    enabled: true,
+    onFiles: () => {},
+    accepts: () => false,
+  });
+  return (
+    <div data-thread-window="">
+      <div data-testid="timeline">messages</div>
       <span ref={drop.anchorRef} hidden />
       {drop.overlay}
     </div>
@@ -50,7 +69,7 @@ describe("useThreadFileDrop", () => {
     act(() => {
       fireEvent.drop(timeline, { dataTransfer: fileTransfer([file]) });
     });
-    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(onFiles).toHaveBeenCalledWith([file], expect.any(HTMLElement));
     expect(overlay()).toBeNull();
   });
 
@@ -118,5 +137,32 @@ describe("useThreadFileDrop", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("hands files to an open question that takes images, and reports when none does", () => {
+    const root = document.createElement("div");
+    const form = document.createElement("div");
+    form.setAttribute("data-question-form", "");
+    root.append(form);
+    const file = new File(["x"], "a.png");
+    expect(dispatchQuestionFiles(root, [file])).toBe(false);
+
+    form.setAttribute("data-question-accepts-files", "");
+    const received: File[][] = [];
+    form.addEventListener(QUESTION_FILES_EVENT, (event) => {
+      received.push((event as CustomEvent<File[]>).detail);
+      event.preventDefault();
+    });
+    expect(dispatchQuestionFiles(root, [file])).toBe(true);
+    expect(received).toEqual([[file]]);
+  });
+
+  it("shows no overlay where the thread cannot take the files", () => {
+    const view = render(<AcceptsNothing />);
+    act(() => {
+      fireEvent.dragEnter(view.getByTestId("timeline"), {
+        dataTransfer: fileTransfer([new File(["x"], "a.png")]),
+      });
+    });
+    expect(overlay()).toBeNull();
   });
 });

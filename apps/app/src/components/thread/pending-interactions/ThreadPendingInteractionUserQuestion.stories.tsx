@@ -124,6 +124,7 @@ export function Overview() {
           <ThreadPendingInteractionBanners
             interactions={[singleQuestion]}
             threadId={singleQuestion.threadId}
+            projectId="proj_story"
           />
         </PromptStage>
       </StoryRow>
