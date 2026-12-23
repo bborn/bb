@@ -1,5 +1,6 @@
 import { useServerChoices } from "@/hooks/useServerChoices";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -9,6 +10,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { useRouteNavigate } from "@/components/ui/app-route-anchor";
+import { openThread } from "@/lib/split-layout/openThread";
+import { useThreadReferenceSearch } from "@/hooks/queries/thread-search-queries";
+import {
+  buildThreadReferenceEntries,
+  type PaletteThreadReferenceEntry,
+} from "@/lib/command-palette/palette-thread-reference";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
@@ -127,6 +135,20 @@ export function CommandPaletteBody({
       }),
     [availableActions, commandQuery, recents],
   );
+  const routeNavigate = useRouteNavigate();
+  const referenceSearch = useThreadReferenceSearch({
+    active: !query.startsWith(">"),
+    query,
+  });
+  const referenceEntries = useMemo<PaletteThreadReferenceEntry[]>(
+    () =>
+      buildThreadReferenceEntries({
+        response: referenceSearch.data,
+        open: ({ projectId, threadId }) =>
+          openThread({ navigate: routeNavigate, projectId, threadId }),
+      }),
+    [referenceSearch.data, routeNavigate],
+  );
   const isGroupedRoot = commandQuery.trim() === "";
   const rootGroups = useMemo(() => {
     const groups = PALETTE_ACTION_BUCKETS.map((bucket) => ({
@@ -140,10 +162,22 @@ export function CommandPaletteBody({
         .reduce((total, prior) => total + prior.entries.length, 0),
     }));
   }, [ranked]);
-  const visibleEntries = useMemo(
+  const visibleEntries = useMemo<RankedPaletteAction[]>(
     () =>
-      isGroupedRoot ? rootGroups.flatMap((group) => group.entries) : ranked,
-    [isGroupedRoot, ranked, rootGroups],
+      isGroupedRoot
+        ? rootGroups.flatMap((group) => group.entries)
+        : [
+            ...referenceEntries.map(({ action }) => ({
+              action,
+              positions: [] as readonly number[],
+            })),
+            ...ranked,
+          ],
+    [isGroupedRoot, ranked, referenceEntries, rootGroups],
+  );
+  const referenceEntriesById = useMemo(
+    () => new Map(referenceEntries.map((entry) => [entry.action.id, entry])),
+    [referenceEntries],
   );
   const activeIndex =
     visibleEntries.length === 0
@@ -223,7 +257,11 @@ export function CommandPaletteBody({
     >
       {!isGroupedRoot && visibleEntries.length === 0 ? (
         <p className="px-3 py-4 text-center text-sm text-muted-foreground">
-          No matching commands
+          {referenceSearch.isPending
+            ? "Finding thread"
+            : referenceSearch.isReference
+              ? "No thread found for this reference"
+              : "No matching commands"}
         </p>
       ) : isGroupedRoot ? (
         rootGroups.map((group) => {
@@ -259,20 +297,42 @@ export function CommandPaletteBody({
           );
         })
       ) : (
-        visibleEntries.map((entry, index) => (
-          <PaletteRow
-            key={entry.action.id}
-            entry={entry}
-            id={`${optionIdPrefix}-${index}`}
-            isActive={index === activeIndex}
-            isDrillIn={entry.action.id === THREAD_SEARCH_ACTION_ID}
-            showShortcut={!isCompactViewport}
-            onActivate={() => {
-              setHighlightedIndex(index);
-            }}
-            onSelect={() => onChoose(entry.action)}
-          />
-        ))
+        visibleEntries.map((entry, index) => {
+          const reference = referenceEntriesById.get(entry.action.id);
+          return (
+            <Fragment key={entry.action.id}>
+              {index === 0 && reference !== undefined ? (
+                <div
+                  id={`${optionIdPrefix}-threads-label`}
+                  className={PALETTE_SECTION_LABEL_CLASS}
+                >
+                  Threads
+                </div>
+              ) : null}
+              {index === referenceEntries.length &&
+              referenceEntries.length > 0 ? (
+                <div
+                  id={`${optionIdPrefix}-commands-label`}
+                  className={PALETTE_SECTION_LABEL_CLASS}
+                >
+                  Commands
+                </div>
+              ) : null}
+              <PaletteRow
+                entry={entry}
+                reference={reference}
+                id={`${optionIdPrefix}-${index}`}
+                isActive={index === activeIndex}
+                isDrillIn={entry.action.id === THREAD_SEARCH_ACTION_ID}
+                showShortcut={!isCompactViewport}
+                onActivate={() => {
+                  setHighlightedIndex(index);
+                }}
+                onSelect={() => onChoose(entry.action)}
+              />
+            </Fragment>
+          );
+        })
       )}
     </PaletteShell>
   );
@@ -280,6 +340,7 @@ export function CommandPaletteBody({
 
 function PaletteRow({
   entry,
+  reference,
   id,
   isActive,
   isDrillIn,
@@ -288,6 +349,7 @@ function PaletteRow({
   onSelect,
 }: {
   entry: RankedPaletteAction;
+  reference?: PaletteThreadReferenceEntry | undefined;
   id: string;
   isActive: boolean;
   isDrillIn: boolean;
@@ -302,6 +364,35 @@ function PaletteRow({
   const title = isDrillIn ? `${entry.action.title}…` : entry.action.title;
   const shortcut = showShortcut ? entry.action.shortcut : null;
   const hasTrailing = metadataGroup !== null || shortcut !== null || isDrillIn;
+  if (reference !== undefined) {
+    return (
+      <div
+        id={id}
+        role="option"
+        aria-selected={isActive}
+        data-palette-action-kind="thread-reference"
+        className={cn(
+          "flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm outline-none",
+          isActive && "bg-state-hover text-foreground",
+        )}
+        onPointerMove={onActivate}
+        onClick={onSelect}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-foreground">
+            {entry.action.title}
+          </span>
+          <span
+            className="block truncate text-xs leading-4 text-subtle-foreground"
+            data-palette-thread-reference-reason
+          >
+            {reference.reason}
+            {reference.archived ? " · Archived" : ""}
+          </span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div
       id={id}

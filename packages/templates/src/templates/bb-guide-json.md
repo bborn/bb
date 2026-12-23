@@ -79,6 +79,9 @@ the most-parsed commands ends with the same shape.
   bb thread search <query> --json
     {active: {total, totalCapped, results}, archived: {total, totalCapped, results}}    (total counts matching threads up to 100; totalCapped is true when more match)
 
+  bb thread find <reference> --json
+    {references: [{kind, ...}], results: [{thread, reasons: [{kind, label}]}]}    (best match first, archived threads included; results is empty and references is [] when the text is no PR, ticket, branch or thread id)
+
   bb prompt-history list --json
     {entries: [{id, createdAt, input, projectId, threadId, scope}], nextCursor: string | null}
 

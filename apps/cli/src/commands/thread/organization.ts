@@ -277,6 +277,21 @@ export function registerOrganizationCommands(
     );
 
   parent
+    .command("find <reference>")
+    .description(
+      "Find the thread behind a GitHub PR (URL or #1234), Linear issue, branch or thread id",
+    )
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (reference: string) => {
+        const result = await createCliBbSdk(getUrl()).threads.findByReference({
+          query: reference,
+        });
+        printJsonResult(result);
+      }),
+    );
+
+  parent
     .command("history <id>")
     .description("List a thread's prompt history")
     .option("--limit <count>", "Maximum history entries")

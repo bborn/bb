@@ -15,6 +15,8 @@ export const JSON_SHAPE_BY_COMMAND_PATH: Readonly<Record<string, string>> = {
   "thread wait": "{threadId, matched: true, target}",
   "thread search":
     "{active: {total, totalCapped, results}, archived: {total, totalCapped, results}}    (total counts matching threads up to 100; totalCapped is true when more match)",
+  "thread find":
+    "{references: [{kind, ...}], results: [{thread, reasons: [{kind, label}]}]}    (best match first, archived threads included; results is empty and references is [] when the text is no PR, ticket, branch or thread id)",
   "prompt-history list":
     "{entries: [{id, createdAt, input, projectId, threadId, scope}], nextCursor: string | null}",
   "project list":

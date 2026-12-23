@@ -1,6 +1,7 @@
 import { PERSONAL_PROJECT_ID, type ThreadListEntry } from "@bb/domain";
 import { fuzzyMatchText } from "@bb/fuzzy-match";
 import type {
+  ThreadReferenceSearchResponse,
   ThreadSearchMatch,
   ThreadSearchResponse,
 } from "@bb/server-contract";
@@ -339,5 +340,41 @@ export function preparePaletteThreadSearch({
       isRecent,
       rows: groups.flatMap(rowsFor),
     };
+  };
+}
+
+export function buildThreadReferenceRows({
+  now,
+  projectNamesById,
+  response,
+  sort,
+}: {
+  now: number;
+  projectNamesById: ReadonlyMap<string, string>;
+  response: ThreadReferenceSearchResponse | undefined;
+  sort: PaletteThreadSort;
+}): PaletteThreadSearchRow[] {
+  return (response?.results ?? []).map(({ thread, reasons }) => {
+    const lifecycle: ThreadArchiveFilter =
+      thread.archivedAt === null ? "active" : "archived";
+    return {
+      ...serverRow(thread, [], lifecycle, projectNamesById, now, sort),
+      id: `reference:${thread.id}`,
+      excerpt: {
+        text: reasons[0]?.label ?? "",
+        highlightRanges: [],
+      },
+    };
+  });
+}
+
+export function withoutThreads(
+  result: PaletteThreadSearchRowsResult,
+  threadIds: ReadonlySet<string>,
+): PaletteThreadSearchRowsResult {
+  if (threadIds.size === 0) return result;
+  return {
+    ...result,
+    rows: result.rows.filter((row) => !threadIds.has(row.threadId)),
   };
 }

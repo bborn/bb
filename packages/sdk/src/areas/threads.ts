@@ -55,6 +55,7 @@ import type {
   ThreadCascadeAction,
   ThreadCascadeListResponse,
   ThreadPluginMetadataResponse,
+  ThreadReferenceSearchResponse,
   ThreadSearchResponse,
   ThreadStorageFileListResponse,
   ThreadStorageLocationResponse,
@@ -149,6 +150,11 @@ export interface ThreadListArgs {
   unsectioned?: boolean;
 }
 
+export interface ThreadFindByReferenceArgs {
+  query: string;
+  signal?: AbortSignal;
+}
+
 export interface ThreadSearchArgs extends Omit<
   ThreadSearchQuery,
   "limitPerGroup"
@@ -219,6 +225,7 @@ export type ThreadCountResult = ThreadCountResponse;
 export type ThreadRunningResult = ThreadRunningResponse;
 export type ThreadListResult = ThreadListResponse;
 export type ThreadSearchResult = ThreadSearchResponse;
+export type ThreadFindByReferenceResult = ThreadReferenceSearchResponse;
 export type ThreadMessageResult = ThreadMessageResponse;
 export type ThreadResolveMentionsResult = ResolveThreadMentionsResponse;
 export interface ThreadOutputResponse {
@@ -926,6 +933,9 @@ export interface ThreadsArea {
    */
   retry(args: ThreadRetryArgs): Promise<ThreadRetryResult>;
   search(args: ThreadSearchArgs): Promise<ThreadSearchResult>;
+  findByReference(
+    args: ThreadFindByReferenceArgs,
+  ): Promise<ThreadFindByReferenceResult>;
   send(args: ThreadSendArgs): Promise<ThreadSendResult>;
   /**
    * Start a thread with its first message. `environment` says where it
@@ -1929,6 +1939,14 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       return transport.readJson(
         transport.api.v1.threads["resolve-mentions"].$post(
           { json: { threadIds: input.threadIds } },
+          ...signalRequestArgs(input.signal),
+        ),
+      );
+    },
+    async findByReference(input) {
+      return transport.readJson(
+        transport.api.v1.threads["by-reference"].$get(
+          { query: { query: input.query } },
           ...signalRequestArgs(input.signal),
         ),
       );

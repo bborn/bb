@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -85,12 +86,14 @@ function press(key: string) {
 
 function renderPalette() {
   render(
-    <MemoryRouter>
-      <AppCommandProvider>
-        <button type="button">origin</button>
-        <CommandPalette threadId={null} projectId={null} />
-      </AppCommandProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <AppCommandProvider>
+          <button type="button">origin</button>
+          <CommandPalette threadId={null} projectId={null} />
+        </AppCommandProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   const origin = screen.getByRole("button", { name: "origin" });
   origin.focus();

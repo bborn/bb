@@ -50,6 +50,7 @@ export * from "./thread-purges.js";
 export * from "./thread-run-state.js";
 export * from "./thread-sections.js";
 export * from "./thread-environment-links.js";
+export * from "./thread-reference-search.js";
 export * from "./thread-tabs.js";
 export * from "./thread-timelines.js";
 export * from "./threads.js";
