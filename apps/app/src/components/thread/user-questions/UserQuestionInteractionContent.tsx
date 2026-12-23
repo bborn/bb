@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type {
   PendingInteractionUserQuestionQuestion,
   PromptInput,
@@ -45,23 +45,31 @@ export function buildQuestionImagesInput(
   });
 }
 
+const questionAttachmentsByForm = new Map<string, QuestionAttachmentMap>();
+
 function useQuestionAttachments(
   projectId: string | undefined,
   storageKey: string,
 ) {
-  const [byQuestion, setByQuestion] = useState<QuestionAttachmentMap>({});
-  const targetRef = useRef<string | null>(null);
-  const addAttachment = useCallback((attachment: PromptDraftAttachment) => {
-    const questionId = targetRef.current;
-    if (questionId === null) return;
-    setByQuestion((current) => ({
-      ...current,
-      [questionId]: [...(current[questionId] ?? []), attachment],
-    }));
-  }, []);
+  const [byQuestion, setByQuestionState] = useState<QuestionAttachmentMap>(
+    () => questionAttachmentsByForm.get(storageKey) ?? {},
+  );
+  const setByQuestion = useCallback(
+    (update: (current: QuestionAttachmentMap) => QuestionAttachmentMap) => {
+      setByQuestionState((current) => {
+        const next = update(current);
+        questionAttachmentsByForm.set(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
+  const clear = useCallback(() => {
+    questionAttachmentsByForm.delete(storageKey);
+  }, [storageKey]);
   const draft = useMemo(
-    () => (projectId ? { storageKey, addAttachment } : null),
-    [addAttachment, projectId, storageKey],
+    () => (projectId ? { storageKey, addAttachment: () => {} } : null),
+    [projectId, storageKey],
   );
   const uploads = useDraftAttachmentUploads({
     projectId: projectId ?? "",
@@ -80,9 +88,14 @@ function useQuestionAttachments(
             busy: uploads.isAttachingFiles,
             error: uploads.attachmentError,
             onAdd: (questionId, files) => {
-              targetRef.current = questionId;
               setAttachmentError(null);
-              void handleAttachFiles(files);
+              void handleAttachFiles(files).then((added) => {
+                if (added.length === 0) return;
+                setByQuestion((current) => ({
+                  ...current,
+                  [questionId]: [...(current[questionId] ?? []), ...added],
+                }));
+              });
             },
             onRemove: (questionId, key) =>
               setByQuestion((current) => ({
@@ -98,11 +111,12 @@ function useQuestionAttachments(
       handleAttachFiles,
       projectId,
       setAttachmentError,
+      setByQuestion,
       uploads.attachmentError,
       uploads.isAttachingFiles,
     ],
   );
-  return { byQuestion, formAttachments };
+  return { byQuestion, formAttachments, clear };
 }
 
 export function UserQuestionAnswerForm({
@@ -124,7 +138,7 @@ export function UserQuestionAnswerForm({
   const resolvePendingInteraction =
     useResolveThreadPendingInteraction(threadId);
   const sendThreadMessage = useSendThreadMessage();
-  const { byQuestion, formAttachments } = useQuestionAttachments(
+  const { byQuestion, formAttachments, clear } = useQuestionAttachments(
     projectId,
     `question:${threadId}:${interactionId}`,
   );
@@ -157,9 +171,10 @@ export function UserQuestionAnswerForm({
               resolution: { kind: "user_answer", answers },
             })
             .then(async () => {
+              clear();
               const input = buildQuestionImagesInput(
                 normalizedQuestions.filter(
-                  (question) => answers[question.id] !== undefined,
+                  (question) => answers[question.id]?.freeText !== undefined,
                 ),
                 byQuestion,
               );
