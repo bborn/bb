@@ -29,6 +29,10 @@ vi.mock("@/hooks/mutations/thread-runtime-mutations", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
+  useSendThreadMessage: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/hooks/mutations/thread-interaction-mutations", () => ({
