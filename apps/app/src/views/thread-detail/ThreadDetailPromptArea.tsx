@@ -159,6 +159,7 @@ import {
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
 import type { SendMessageMutationLike } from "./threadDetailMutationTypes";
+import { useThreadFileDrop } from "./use-thread-file-drop";
 import { useTimeHasPassed } from "@/hooks/useTimeHasPassed";
 import {
   buildAutoFollowUpRequest,
@@ -1113,6 +1114,13 @@ export function ThreadDetailPromptArea({
   const hasPendingInteraction = orderedPendingInteractions.length > 0;
   const shouldHideComposer =
     environmentGoneStatus !== null || thread.archivedAt !== null;
+  const threadFileDrop = useThreadFileDrop({
+    enabled: !shouldHideComposer && !hasPendingInteraction,
+    onFiles: (files) => {
+      focusBottomPluginComposer();
+      return handleAttachBottomFiles(files);
+    },
+  });
   const {
     processingQueuedMessage: displayedProcessingQueuedMessage,
     queuedMessageActionPending,
@@ -2507,6 +2515,8 @@ export function ThreadDetailPromptArea({
   return (
     <>
       {sentMessageEditorPortal}
+      <span ref={threadFileDrop.anchorRef} hidden />
+      {threadFileDrop.overlay}
       {bottomContent}
     </>
   );
