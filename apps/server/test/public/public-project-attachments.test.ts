@@ -318,6 +318,16 @@ describe("public project attachments", () => {
         uploadedPromptAttachmentSchema.parse(await readJson(asFile)),
       ).toMatchObject({ type: "localImage", name: "IMG_0003.jpg" });
 
+      const notHeif = await upload(
+        harness.app,
+        project.id,
+        new File(["#EXTM3U\n"], "playlist.heic", { type: "image/heic" }),
+      );
+      expect(notHeif.status).toBe(201);
+      expect(
+        uploadedPromptAttachmentSchema.parse(await readJson(notHeif)),
+      ).toMatchObject({ name: "playlist.heic" });
+
       const stillAcceptsOtherImages = await upload(
         harness.app,
         project.id,

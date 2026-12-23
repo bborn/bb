@@ -398,10 +398,14 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalk {
       if (element) element.style.webkitUserSelect = previousUserSelect;
       window.removeEventListener("touchmove", block);
       document.removeEventListener("selectstart", block);
-      window.setTimeout(() => {
+      const release = () => {
+        window.clearTimeout(releaseTimer);
+        window.removeEventListener("touchstart", release, true);
         window.removeEventListener("touchend", block);
         window.removeEventListener("contextmenu", block);
-      }, CLICK_SUPPRESSION_MS);
+      };
+      const releaseTimer = window.setTimeout(release, CLICK_SUPPRESSION_MS);
+      window.addEventListener("touchstart", release, true);
     };
   }, [heldSource]);
 

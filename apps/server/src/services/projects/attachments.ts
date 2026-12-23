@@ -274,6 +274,33 @@ function isHeifImageUpload(file: File): boolean {
   return HEIF_IMAGE_MIME_TYPES.has(mimeType);
 }
 
+const HEIF_BRANDS = new Set([
+  "heic",
+  "heix",
+  "heim",
+  "heis",
+  "hevc",
+  "hevx",
+  "hevm",
+  "hevs",
+  "mif1",
+  "msf1",
+]);
+
+function isHeifContainer(bytes: Buffer): boolean {
+  if (bytes.length < 16 || bytes.toString("latin1", 4, 8) !== "ftyp") {
+    return false;
+  }
+  const boxSize = Math.min(bytes.readUInt32BE(0), bytes.length, 256);
+  for (let offset = 8; offset + 4 <= boxSize; offset += 4) {
+    if (offset === 12) continue;
+    if (HEIF_BRANDS.has(bytes.toString("latin1", offset, offset + 4))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 interface AttachmentUpload {
   name: string;
   type: string;
@@ -288,12 +315,15 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-async function convertHeifUpload(file: File): Promise<AttachmentUpload> {
+async function convertHeifUpload(
+  file: File,
+  bytes: Buffer,
+): Promise<AttachmentUpload> {
   const workDir = await mkdtemp(join(tmpdir(), "bb-heif-"));
   try {
     const inputPath = join(workDir, "input.heic");
     const outputPath = join(workDir, "output.jpg");
-    await writeFile(inputPath, Buffer.from(await file.arrayBuffer()));
+    await writeFile(inputPath, bytes);
     if (!(await convertHeifImageToJpeg(inputPath, outputPath, fileExists))) {
       throw new ApiError(
         400,
@@ -331,13 +361,11 @@ export async function storeAttachment(
   file: File,
 ): Promise<UploadedPromptAttachment> {
   assertWithinAttachmentLimit(file.name, file.size);
-  const upload: AttachmentUpload = isHeifImageUpload(file)
-    ? await convertHeifUpload(file)
-    : {
-        name: file.name,
-        type: file.type,
-        bytes: Buffer.from(await file.arrayBuffer()),
-      };
+  const fileBytes = Buffer.from(await file.arrayBuffer());
+  const upload: AttachmentUpload =
+    isHeifImageUpload(file) && isHeifContainer(fileBytes)
+      ? await convertHeifUpload(file, fileBytes)
+      : { name: file.name, type: file.type, bytes: fileBytes };
   assertWithinAttachmentLimit(upload.name, upload.bytes.length);
   const isImage = (upload.type || "").startsWith("image/");
 
