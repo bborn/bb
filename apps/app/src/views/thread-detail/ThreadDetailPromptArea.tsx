@@ -159,7 +159,10 @@ import {
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
 import type { SendMessageMutationLike } from "./threadDetailMutationTypes";
-import { useThreadFileDrop } from "./use-thread-file-drop";
+import {
+  dispatchQuestionFiles,
+  useThreadFileDrop,
+} from "./use-thread-file-drop";
 import { useTimeHasPassed } from "@/hooks/useTimeHasPassed";
 import {
   buildAutoFollowUpRequest,
@@ -1115,8 +1118,15 @@ export function ThreadDetailPromptArea({
   const shouldHideComposer =
     environmentGoneStatus !== null || thread.archivedAt !== null;
   const threadFileDrop = useThreadFileDrop({
-    enabled: !shouldHideComposer && !hasPendingInteraction,
-    onFiles: (files) => {
+    enabled: !shouldHideComposer,
+    accepts: (root) =>
+      !hasPendingInteraction ||
+      root.querySelector("[data-question-accepts-files]") !== null,
+    label: hasPendingInteraction
+      ? "Drop to attach to your answer"
+      : "Drop to attach to your message",
+    onFiles: (files, root) => {
+      if (hasPendingInteraction) return dispatchQuestionFiles(root, files);
       focusBottomPluginComposer();
       return handleAttachBottomFiles(files);
     },
@@ -2436,11 +2446,13 @@ export function ThreadDetailPromptArea({
       <ThreadPendingInteractionBanners
         interactions={orderedPendingInteractions}
         threadId={thread.id}
+        projectId={projectId}
       />
     );
   }, [
     hasPendingInteraction,
     orderedPendingInteractions,
+    projectId,
     shouldHideComposer,
     thread.id,
   ]);
