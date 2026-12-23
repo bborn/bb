@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DropdownMenu,
@@ -92,5 +98,44 @@ describe("DropdownMenuContent", () => {
     const list = (await screen.findByText("Palette 0")).parentElement;
     expect(list?.className).toContain("overflow-y-auto");
     expect(list?.className).not.toContain(WINDOW_HEIGHT_CAP);
+  });
+
+  it("lets a phone drawer item keep the focus it moved elsewhere", async () => {
+    function Harness({ moveFocus }: { moveFocus: boolean }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <CompactViewportOverrideProvider isCompactViewport>
+          <input aria-label="Composer" />
+          <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+            <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (moveFocus) screen.getByLabelText("Composer").focus();
+                }}
+              >
+                Add to chat
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </CompactViewportOverrideProvider>
+      );
+    }
+
+    for (const moveFocus of [true, false]) {
+      const view = render(<Harness moveFocus={moveFocus} />);
+      const trigger = screen.getByText("Actions");
+      trigger.focus();
+      fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+      fireEvent.click(trigger);
+      const item = await screen.findByText("Add to chat");
+      await act(async () => {
+        fireEvent.click(item);
+      });
+      expect(document.activeElement).toBe(
+        moveFocus ? screen.getByLabelText("Composer") : trigger,
+      );
+      view.unmount();
+    }
   });
 });

@@ -20,6 +20,7 @@ import type {
   ExperimentalComposerContributions,
   ExperimentalComposerEditor,
   ExperimentalComposerEditorVoice,
+  ExperimentalComposerFocusEndOptions,
   ExperimentalComposerAttachments,
   ExperimentalComposerHistory,
   ExperimentalComposerInput,
@@ -156,7 +157,7 @@ export interface HistoryConfig {
   resetKey?: string | number;
 }
 export interface PromptBoxHandle {
-  focusEnd(): void;
+  focusEnd(options?: ExperimentalComposerFocusEndOptions): void;
   readonly voice: ExperimentalComposerEditorVoice | null;
 }
 export type PromptBoxAction = ExperimentalComposerPromptAction;
@@ -418,7 +419,7 @@ function createPromptBoxHandle(
   getEditor: () => ExperimentalComposerEditor,
 ): PromptBoxHandle {
   return {
-    focusEnd: () => getEditor().focusEnd(),
+    focusEnd: (options) => getEditor().focusEnd(options),
     get voice() {
       return getEditor().voice ?? null;
     },
@@ -669,7 +670,7 @@ function useComposerRendererHostApi({
     if (focusEndKey === undefined) return;
     if (focusEndKey === lastFocusEndKeyRef.current) return;
     lastFocusEndKeyRef.current = focusEndKey;
-    getEditorRef.current?.().focusEnd();
+    getEditorRef.current?.().focusEnd({ userRequested: true });
   }, [focusEndKey]);
   const attachEditor = useCallback<ComposerRootHost["attachEditor"]>(
     (getEditor) => {

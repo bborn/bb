@@ -16,6 +16,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type RefObject,
 } from "react";
@@ -41,6 +43,108 @@ import { isNonImeKey } from "../../lib/ime-keyboard";
 import { Markdown } from "@get-bb/plugin-sdk/app";
 
 const OTHER_OPTION_LABEL = "Other…";
+export const QUESTION_FILES_EVENT = "bb:question-files";
+
+export interface QuestionFormAttachmentItem {
+  key: string;
+  name: string;
+}
+
+export interface QuestionFormAttachments {
+  itemsFor: (questionId: string) => readonly QuestionFormAttachmentItem[];
+  busy: boolean;
+  error: string | null;
+  onAdd: (questionId: string, files: File[]) => void;
+  onRemove: (questionId: string, key: string) => void;
+}
+
+interface QuestionInputAttachments {
+  items: readonly QuestionFormAttachmentItem[];
+  busy: boolean;
+  error: string | null;
+  onAdd: (files: File[]) => void;
+  onRemove: (key: string) => void;
+}
+
+function transferFiles(dataTransfer: DataTransfer | null): File[] {
+  if (!dataTransfer || !Array.from(dataTransfer.types).includes("Files")) {
+    return [];
+  }
+  return Array.from(dataTransfer.files);
+}
+
+function QuestionAttachmentRow({
+  attachments,
+  disabled,
+  label,
+  needsText,
+}: {
+  attachments: QuestionInputAttachments;
+  disabled: boolean;
+  label: string;
+  needsText: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      {attachments.items.map((item) => (
+        <span
+          key={item.key}
+          className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-surface-raised py-0.5 pl-2 pr-0.5 text-xs text-foreground"
+        >
+          <Icon name="Paperclip" className="size-3 shrink-0" />
+          <span className="truncate">{item.name}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${item.name}`}
+            disabled={disabled}
+            onClick={() => attachments.onRemove(item.key)}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:size-8"
+          >
+            <Icon name="X" className="size-3" />
+          </button>
+        </span>
+      ))}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={disabled}
+        aria-label={`Attach images to ${label}`}
+        onClick={() => inputRef.current?.click()}
+        className="h-7 gap-1 px-2 font-normal text-muted-foreground"
+      >
+        <Icon name="Paperclip" className="size-3.5" />
+        Attach image
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          if (files.length > 0) attachments.onAdd(files);
+        }}
+      />
+      {attachments.busy ? (
+        <span className="text-xs text-muted-foreground">Uploading…</span>
+      ) : null}
+      {needsText ? (
+        <span className="text-xs text-muted-foreground">
+          Add a few words to send with the images.
+        </span>
+      ) : null}
+      {attachments.error ? (
+        <span role="alert" className="text-xs text-destructive-text">
+          {attachments.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 const FREE_TEXT_MIN_HEIGHT = 84;
 const FREE_TEXT_MAX_HEIGHT = 158;
 const PREVIEW_MAX_HEIGHT = 220;
@@ -314,6 +418,7 @@ interface QuestionInputBlockProps {
   onFreeTextSubmit: () => void;
   onVoiceInputActiveChange: (active: boolean) => void;
   shortcuts: ReadonlyMap<string, QuestionShortcut>;
+  attachments?: QuestionInputAttachments;
 }
 
 function QuestionInputBlock({
@@ -328,6 +433,7 @@ function QuestionInputBlock({
   onFreeTextSubmit,
   onVoiceInputActiveChange,
   shortcuts,
+  attachments,
 }: QuestionInputBlockProps) {
   const freeTextRef = useRef<HTMLTextAreaElement>(null);
   const isPointerCoarse = usePointerCoarse();
@@ -360,8 +466,43 @@ function QuestionInputBlock({
     onFreeTextSubmit();
   };
 
+  const acceptsFiles =
+    attachments !== undefined && question.allowFreeText && !disabled;
+  const handleFreeTextPaste = (
+    event: ClipboardEvent<HTMLTextAreaElement>,
+  ): void => {
+    if (!acceptsFiles) return;
+    const files = Array.from(event.clipboardData.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+    attachments.onAdd(files);
+  };
+  const handleDragOver = (event: DragEvent<HTMLFieldSetElement>): void => {
+    if (
+      !acceptsFiles ||
+      !Array.from(event.dataTransfer.types).includes("Files")
+    )
+      return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+  const handleDrop = (event: DragEvent<HTMLFieldSetElement>): void => {
+    if (!acceptsFiles) return;
+    const files = transferFiles(event.dataTransfer);
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (!state.otherSelected) onSelectOther();
+    attachments.onAdd(files);
+  };
+
   return (
-    <fieldset disabled={disabled} className="min-w-0">
+    <fieldset
+      disabled={disabled}
+      className="min-w-0"
+      data-file-drop-target={acceptsFiles ? "" : undefined}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
       <legend className="sr-only">{question.prompt}</legend>
       {showPrompt && question.prompt ? (
         <Markdown
@@ -419,12 +560,27 @@ function QuestionInputBlock({
           onValueChange={onFreeTextChange}
           onVoiceInputActiveChange={onVoiceInputActiveChange}
           onKeyDown={handleFreeTextKeyDown}
-          placeholder="Type your own answer…"
+          onPaste={handleFreeTextPaste}
+          placeholder={
+            attachments
+              ? "Type your own answer or add images…"
+              : "Type your own answer…"
+          }
           className="mt-2 block w-full resize-none overflow-y-auto rounded-md border border-border bg-surface-raised px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:border-ring/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
           style={{
             minHeight: `${FREE_TEXT_MIN_HEIGHT}px`,
             maxHeight: `${FREE_TEXT_MAX_HEIGHT}px`,
           }}
+        />
+      ) : null}
+      {state.otherSelected && attachments && question.allowFreeText ? (
+        <QuestionAttachmentRow
+          attachments={attachments}
+          disabled={disabled}
+          label={freeTextLabel}
+          needsText={
+            attachments.items.length > 0 && state.otherText.trim() === ""
+          }
         />
       ) : null}
     </fieldset>
@@ -438,6 +594,7 @@ export interface QuestionFormProps {
   cancelDisabled: boolean;
   onSubmit: (answers: Record<string, QuestionAnswer>) => void | Promise<void>;
   onCancel: () => void | Promise<void>;
+  attachments?: QuestionFormAttachments;
 }
 
 export function QuestionForm({
@@ -447,6 +604,7 @@ export function QuestionForm({
   cancelDisabled,
   onSubmit,
   onCancel,
+  attachments,
 }: QuestionFormProps) {
   const { formState, setFormState, currentIndex, setCurrentIndex, clearDraft } =
     useQuestionFormDraft(draftKey, questions);
@@ -469,11 +627,25 @@ export function QuestionForm({
   const currentQuestion = questions[currentIndex] ?? null;
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === totalQuestions - 1;
-  const canSubmit = useMemo(
-    () => areRequiredQuestionsAnswered(questions, formState),
-    [formState, questions],
+  const imagesNeedText = useMemo(
+    () =>
+      attachments !== undefined &&
+      questions.some((question) => {
+        const state = answerStateFor(formState, question);
+        return (
+          state.otherSelected &&
+          state.otherText.trim() === "" &&
+          attachments.itemsFor(question.id).length > 0
+        );
+      }),
+    [attachments, formState, questions],
   );
-  const navigationDisabled = disabled || voiceBusy;
+  const canSubmit = useMemo(
+    () => areRequiredQuestionsAnswered(questions, formState) && !imagesNeedText,
+    [formState, imagesNeedText, questions],
+  );
+  const navigationDisabled =
+    disabled || voiceBusy || attachments?.busy === true;
   const cancelBlocked = cancelDisabled || settledAction !== null;
 
   const updateQuestionState = useCallback(
@@ -599,6 +771,28 @@ export function QuestionForm({
     handleSelectOther,
   ]);
 
+  useEffect(() => {
+    const element = formRef.current;
+    if (!element || !attachments || disabled || currentQuestion === null)
+      return;
+    if (!currentQuestion.allowFreeText) return;
+    const onFiles = (event: Event) => {
+      const files = (event as CustomEvent<File[]>).detail;
+      if (!Array.isArray(files) || files.length === 0) return;
+      event.preventDefault();
+      if (!answerStateFor(formState, currentQuestion).otherSelected) {
+        handleSelectOther(currentQuestion);
+      }
+      attachments.onAdd(currentQuestion.id, files);
+    };
+    element.addEventListener(QUESTION_FILES_EVENT, onFiles);
+    element.setAttribute("data-question-accepts-files", "");
+    return () => {
+      element.removeEventListener(QUESTION_FILES_EVENT, onFiles);
+      element.removeAttribute("data-question-accepts-files");
+    };
+  }, [attachments, currentQuestion, disabled, formState, handleSelectOther]);
+
   if (!currentQuestion) return null;
 
   const currentState = answerStateFor(formState, currentQuestion);
@@ -657,6 +851,19 @@ export function QuestionForm({
           onVoiceInputActiveChange={setVoiceBusy}
           onFreeTextSubmit={() => runAction("submit")}
           shortcuts={shortcuts}
+          attachments={
+            attachments
+              ? {
+                  items: attachments.itemsFor(currentQuestion.id),
+                  busy: attachments.busy,
+                  error: attachments.error,
+                  onAdd: (files) =>
+                    attachments.onAdd(currentQuestion.id, files),
+                  onRemove: (key) =>
+                    attachments.onRemove(currentQuestion.id, key),
+                }
+              : undefined
+          }
         />
       </div>
       <div

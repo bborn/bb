@@ -1,5 +1,5 @@
 import "../../../.ladle/composer-plugin";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { PromptTextMention } from "@bb/domain";
 import {
   ComposerBox,
@@ -88,6 +88,17 @@ function HoldToTalkStage() {
   }, []);
 
   const voice = useFakeVoice(appendTranscript, onSubmit);
+  const draft = useMemo(() => {
+    const snapshot = { text: value, mentions: mentionRanges, attachments: [] };
+    return {
+      getCurrent: () => snapshot,
+      subscribeDraft: () => () => {},
+      setDraft: (next: { text: string; mentions: PromptTextMention[] }) => {
+        setValue(next.text);
+        setMentionRanges(next.mentions);
+      },
+    };
+  }, [value, mentionRanges]);
 
   return (
     <div className="flex h-screen w-full flex-col bg-background">
@@ -131,6 +142,7 @@ function HoldToTalkStage() {
             title: "Submit (Enter)",
           }}
           voice={voice}
+          draft={draft}
         />
       </div>
     </div>

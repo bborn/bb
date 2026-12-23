@@ -3756,14 +3756,22 @@ export interface ExperimentalComposerEditorState {
  * focus, accept a dropped thread, run other plugins' popups and take voice
  * input. bb reaches the composer only through this.
  */
+export interface ExperimentalComposerFocusEndOptions {
+  userRequested?: boolean;
+}
+
 export interface ExperimentalComposerEditor {
   state: ExperimentalComposerEditorState;
   /** Mention ranges are relative to `value.text`. Return false without a caret. */
   insertAtCursor(value: ComposerDraft, block: boolean): boolean;
   /** Focus the editor, keeping its selection; false when it cannot take focus. */
   focus(): boolean;
-  /** Focus the editor with the caret at the end of the draft. */
-  focusEnd(): void;
+  /**
+   * Focus the editor with the caret at the end of the draft. Touch devices
+   * skip this unless `userRequested` is set, so passive focus does not raise
+   * the keyboard; set it when the user asked for the composer.
+   */
+  focusEnd(options?: ExperimentalComposerFocusEndOptions): void;
   /** Whether threads dragged from the sidebar can be dropped now. */
   acceptsThreadDrop(): boolean;
   /**

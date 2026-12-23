@@ -159,6 +159,10 @@ import {
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
 import type { SendMessageMutationLike } from "./threadDetailMutationTypes";
+import {
+  dispatchQuestionFiles,
+  useThreadFileDrop,
+} from "./use-thread-file-drop";
 import { useTimeHasPassed } from "@/hooks/useTimeHasPassed";
 import {
   buildAutoFollowUpRequest,
@@ -1113,6 +1117,20 @@ export function ThreadDetailPromptArea({
   const hasPendingInteraction = orderedPendingInteractions.length > 0;
   const shouldHideComposer =
     environmentGoneStatus !== null || thread.archivedAt !== null;
+  const threadFileDrop = useThreadFileDrop({
+    enabled: !shouldHideComposer,
+    accepts: (root) =>
+      !hasPendingInteraction ||
+      root.querySelector("[data-question-accepts-files]") !== null,
+    label: hasPendingInteraction
+      ? "Drop to attach to your answer"
+      : "Drop to attach to your message",
+    onFiles: (files, root) => {
+      if (hasPendingInteraction) return dispatchQuestionFiles(root, files);
+      focusBottomPluginComposer();
+      return handleAttachBottomFiles(files);
+    },
+  });
   const {
     processingQueuedMessage: displayedProcessingQueuedMessage,
     queuedMessageActionPending,
@@ -2428,11 +2446,13 @@ export function ThreadDetailPromptArea({
       <ThreadPendingInteractionBanners
         interactions={orderedPendingInteractions}
         threadId={thread.id}
+        projectId={projectId}
       />
     );
   }, [
     hasPendingInteraction,
     orderedPendingInteractions,
+    projectId,
     shouldHideComposer,
     thread.id,
   ]);
@@ -2507,6 +2527,8 @@ export function ThreadDetailPromptArea({
   return (
     <>
       {sentMessageEditorPortal}
+      <span ref={threadFileDrop.anchorRef} hidden />
+      {threadFileDrop.overlay}
       {bottomContent}
     </>
   );

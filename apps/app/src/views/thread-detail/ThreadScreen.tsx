@@ -30,7 +30,6 @@ import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
-import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
   isRunningThreadRuntimeDisplayStatus,
   ThreadTimelineSurface,
@@ -184,7 +183,6 @@ export function useThreadComposerAddToChat(thread: {
   id: string;
   projectId: string;
 }): ThreadTimelineAddToChatHandler {
-  const isCompactViewport = useIsCompactViewport();
   const promptDraft = useMemo(
     () =>
       getPromptDraftAccessor({
@@ -196,9 +194,6 @@ export function useThreadComposerAddToChat(thread: {
   );
   return useCallback(
     (text: string, attachments?: readonly PromptDraftAttachment[]) => {
-      if (isCompactViewport && document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
       const composerActions = createCoreComposerActions({
         ...promptDraft,
         focus: () => requestComposerFocus(promptDraft.storageKey),
@@ -208,7 +203,7 @@ export function useThreadComposerAddToChat(thread: {
       );
       composerActions.focus();
     },
-    [isCompactViewport, promptDraft],
+    [promptDraft],
   );
 }
 
