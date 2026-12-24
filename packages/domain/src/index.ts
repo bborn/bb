@@ -71,6 +71,7 @@ export * from "./thread-create-origin.js";
 export * from "./thread-lifecycle.js";
 export * from "./thread-run-state.js";
 export * from "./thread-name-tags.js";
+export * from "./thread-reference.js";
 export * from "./thread-search.js";
 export * from "./thread-timeline-active-prompt-mode.js";
 export * from "./thread-timeline-goal.js";

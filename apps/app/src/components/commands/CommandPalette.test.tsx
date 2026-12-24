@@ -23,9 +23,13 @@ import {
   type AppDefaultKeybinding,
   type AppKeybinding,
   type AppKeybindingOverrides,
+  parseThreadReferences,
   type ThreadListEntry,
 } from "@bb/domain";
-import type { ThreadSearchResponse } from "@bb/server-contract";
+import type {
+  ThreadReferenceSearchResponse,
+  ThreadSearchResponse,
+} from "@bb/server-contract";
 import type { ThreadArchiveFilter } from "@/lib/thread-lifecycle-filter";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { AppCommandProvider, useAppCommandHandler } from "./AppCommandProvider";
@@ -124,6 +128,7 @@ const modeState = vi.hoisted(() => ({
   archivedRecentsEnabled: false,
   threadDraftIds: new Set<string>(),
   searchResponse: undefined as ThreadSearchResponse | undefined,
+  referenceResponse: undefined as ThreadReferenceSearchResponse | undefined,
   searchListeners: new Set<() => void>(),
   recentLoading: false,
   recentError: false,
@@ -295,6 +300,21 @@ vi.mock("@/hooks/queries/thread-search-queries", async (importOriginal) => {
     >();
   return {
     ...actual,
+    useThreadReferenceSearch: ({
+      active,
+      query,
+    }: {
+      active: boolean;
+      query: string;
+    }) => {
+      const isReference =
+        active && parseThreadReferences(query.trim()).length > 0;
+      return {
+        data: isReference ? modeState.referenceResponse : undefined,
+        isReference,
+        isPending: false,
+      };
+    },
     useThreadSearch: ({ query }: { query: string }) => ({
       data: useSyncExternalStore(
         subscribeToSearchResponse,
@@ -472,6 +492,7 @@ afterEach(() => {
   modeState.archivedRecentsEnabled = false;
   modeState.threadDraftIds.clear();
   modeState.searchResponse = undefined;
+  modeState.referenceResponse = undefined;
   modeState.recentLoading = false;
   modeState.recentError = false;
   modeState.searchLoading = false;
@@ -630,6 +651,110 @@ describe("CommandPalette", () => {
     expect(
       screen.getAllByRole("button", { name: "Open in split" }),
     ).toHaveLength(1);
+  });
+
+  it("puts the thread behind a pasted PR first, archived or not, and opens it on Enter", async () => {
+    const worker = makeThread("worker", {
+      title: "Speed up the test suite",
+      archivedAt: Date.now(),
+    });
+    modeState.referenceResponse = {
+      references: [
+        { kind: "pull_request", number: 4633, repo: "offerlab/offerlab" },
+      ],
+      results: [
+        {
+          thread: worker,
+          reasons: [
+            {
+              kind: "split_from_branch",
+              label: "Split from branch bb/test-suite-speed",
+            },
+          ],
+        },
+      ],
+    };
+    modeState.searchResponse = {
+      active: {
+        total: 1,
+        totalCapped: false,
+        results: [
+          {
+            thread: makeThread("head", { title: "Engineering head" }),
+            matches: [],
+          },
+        ],
+      },
+      archived: {
+        total: 1,
+        totalCapped: false,
+        results: [{ thread: worker, matches: [] }],
+      },
+    };
+    renderPalette();
+    await openThreadSearch();
+    await screen.findByRole("combobox", { name: "Search threads" });
+    fireEvent.change(searchField(), {
+      target: { value: "https://github.com/offerlab/offerlab/pull/4633" },
+    });
+
+    await screen.findByText("Best match");
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]?.textContent).toContain("Speed up the test suite");
+    expect(options[0]?.textContent).toContain(
+      "Split from branch bb/test-suite-speed",
+    );
+    expect(options[1]?.textContent).toContain("Engineering head");
+    expectAttribute(selectedOption(), "id", options[0]?.id);
+    fireEvent.keyDown(searchField(), { key: "Enter" });
+    await waitFor(() =>
+      expect(routeNavigateMock).toHaveBeenCalledWith(
+        "/projects/project-1/threads/worker",
+      ),
+    );
+  });
+
+  it("finds the thread behind a pasted branch from the command list too", async () => {
+    modeState.referenceResponse = {
+      references: [{ kind: "branch", name: "bb/test-suite-speed" }],
+      results: [
+        {
+          thread: makeThread("worker", { title: "Speed up the test suite" }),
+          reasons: [
+            {
+              kind: "environment_branch",
+              label: "Worked on branch bb/test-suite-speed",
+            },
+          ],
+        },
+      ],
+    };
+    renderPalette();
+    await openPalette();
+    await waitFor(() => expect(searchField()).toBeTruthy());
+    fireEvent.change(searchField(), {
+      target: { value: "bb/test-suite-speed" },
+    });
+
+    await screen.findByText("Worked on branch bb/test-suite-speed");
+    expect(optionTitles()[0]).toContain("Speed up the test suite");
+    fireEvent.keyDown(searchField(), { key: "Enter" });
+    await waitFor(() =>
+      expect(routeNavigateMock).toHaveBeenCalledWith(
+        "/projects/project-1/threads/worker",
+      ),
+    );
+  });
+
+  it("says when a pasted reference has no thread", async () => {
+    modeState.referenceResponse = { references: [], results: [] };
+    renderPalette();
+    await openPalette();
+    await waitFor(() => expect(searchField()).toBeTruthy());
+    fireEvent.change(searchField(), { target: { value: "#99999" } });
+
+    await screen.findByText("No thread found for this reference");
   });
 
   it("expands Show more on modifier Enter without opening a split, and hides the action for no matches", async () => {

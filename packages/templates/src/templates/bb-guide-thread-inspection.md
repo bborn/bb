@@ -38,7 +38,15 @@ Listing:
 
   bb thread search <query> [--limit <1-50>]
                                              Search threads and messages
+  bb thread find <reference>               Find the thread that did the work behind a GitHub PR (URL or #1234), Linear issue (id or URL), branch name or thread id
   bb thread history <id>                   List prompt history
+
+  `bb thread find` ranks a thread whose environment is on the branch (or on a
+  branch the pasted one was split from) above a thread that only mentions the
+  reference in a message, and archived threads are included. Each result
+  lists why it matched. The command palette does the same: paste a reference
+  into Cmd+K and the thread appears above the commands.
+  (SDK: `threads.findByReference({ query })`.)
 
   bb thread count                          Count threads without listing them
     --status <status>                      Count threads in this status: pending, idle, starting, active, stopping, error

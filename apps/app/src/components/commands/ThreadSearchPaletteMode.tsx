@@ -37,6 +37,7 @@ import { startThreadOpenReads } from "@/hooks/queries/thread-queries";
 import { usePaletteRecentArchivedThreads } from "@/hooks/queries/palette-thread-queries";
 import {
   hasThreadSearchableQuery,
+  useThreadReferenceSearch,
   useThreadSearch,
 } from "@/hooks/queries/thread-search-queries";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
@@ -48,7 +49,9 @@ import { openThread } from "@/lib/split-layout/openThread";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
 import { countPanes, findPaneByContent, MAX_PANES } from "@/lib/split-layout";
 import {
+  buildThreadReferenceRows,
   preparePaletteThreadSearch,
+  withoutThreads,
   type PaletteThreadSearchRow,
 } from "@/lib/command-palette/palette-thread-search";
 import { windowPaletteThreadSearchText } from "@/lib/command-palette/palette-thread-search-window";
@@ -72,6 +75,7 @@ const NO_MATCHING_THREADS_MESSAGE = "No matching threads";
 
 interface ThreadSearchOption {
   lifecycle: ThreadArchiveFilter;
+  isReference?: boolean;
   row: PaletteThreadSearchRow | null;
 }
 
@@ -87,7 +91,10 @@ function growShownCounts(
   let next = current;
   for (const lifecycle of lifecycles) {
     const shown = options.filter(
-      (option) => option.lifecycle === lifecycle && option.row !== null,
+      (option) =>
+        option.lifecycle === lifecycle &&
+        option.row !== null &&
+        option.isReference !== true,
     ).length;
     if (shown > (next[lifecycle] ?? 0)) next = { ...next, [lifecycle]: shown };
   }
@@ -141,6 +148,7 @@ export function ThreadSearchPaletteMode({
     setShownCounts({});
     setHighlightedKey(null);
   }
+  const [previousReferenceKey, setPreviousReferenceKey] = useState("");
   const [now] = useState(() => Date.now());
   const trimmedQuery = query.trim();
   const navigation = useSidebarNavigation(
@@ -195,12 +203,36 @@ export function ThreadSearchPaletteMode({
       sortDirection,
     ],
   );
+  const referenceSearch = useThreadReferenceSearch({
+    active: true,
+    query,
+  });
+  const referenceRows = useMemo(
+    () =>
+      buildThreadReferenceRows({
+        now,
+        projectNamesById,
+        response: referenceSearch.data,
+        sort,
+      }),
+    [now, projectNamesById, referenceSearch.data, sort],
+  );
+  const referenceKey = referenceRows.map((row) => row.id).join(",");
   const result = useMemo(
-    () => buildRows(threadSearch.data, searchResultsAreCurrent),
-    [buildRows, threadSearch.data, searchResultsAreCurrent],
+    () =>
+      withoutThreads(
+        buildRows(threadSearch.data, searchResultsAreCurrent),
+        new Set(referenceRows.map((row) => row.threadId)),
+      ),
+    [buildRows, referenceRows, threadSearch.data, searchResultsAreCurrent],
   );
   const options = useMemo(() => {
-    return lifecycles.flatMap((lifecycle) => {
+    const referenceOptions: ThreadSearchOption[] = referenceRows.map((row) => ({
+      isReference: true,
+      lifecycle: row.lifecycle,
+      row,
+    }));
+    const lifecycleOptions = lifecycles.flatMap((lifecycle) => {
       const rows = result.rows.filter((row) => row.lifecycle === lifecycle);
       const limit =
         lifecycle === "archived" && lifecycles.includes("active")
@@ -224,7 +256,20 @@ export function ThreadSearchPaletteMode({
         groupOptions.push({ row: null, lifecycle });
       return groupOptions;
     });
-  }, [expandedGroups, highlightedKey, lifecycles, result, shownCounts]);
+    return [...referenceOptions, ...lifecycleOptions];
+  }, [
+    expandedGroups,
+    highlightedKey,
+    lifecycles,
+    referenceRows,
+    result,
+    shownCounts,
+  ]);
+  if (previousReferenceKey !== referenceKey) {
+    setPreviousReferenceKey(referenceKey);
+    setHighlightedIndex(0);
+    setHighlightedKey(null);
+  }
   const filterStateIsCurrent = previousFilterKey === filterKey;
   const grownShownCounts = growShownCounts(shownCounts, lifecycles, options);
   if (filterStateIsCurrent && grownShownCounts !== shownCounts) {
@@ -381,12 +426,13 @@ export function ThreadSearchPaletteMode({
   };
 
   const isLoading =
-    searchable &&
-    (!searchResultsAreCurrent ||
-      threadSearch.isDebouncing ||
-      threadSearch.isLoading);
+    (searchable &&
+      (!searchResultsAreCurrent ||
+        threadSearch.isDebouncing ||
+        threadSearch.isLoading)) ||
+    referenceSearch.isPending;
   let emptyMessage: string | null = null;
-  if (result.rows.length === 0) {
+  if (result.rows.length === 0 && referenceRows.length === 0) {
     emptyMessage =
       isLoading || isRecentLoading
         ? result.isRecent
@@ -400,6 +446,72 @@ export function ThreadSearchPaletteMode({
               ? NO_THREADS_MESSAGE
               : NO_MATCHING_THREADS_MESSAGE;
   }
+
+  const renderOption = (option: ThreadSearchOption, index: number) => {
+    const { lifecycle } = option;
+    return (
+      <div
+        key={
+          option.row === null
+            ? `more:${lifecycle}`
+            : `${option.row.id}:${option.row.primaryText}`
+        }
+        className={cn(
+          "flex min-w-0 cursor-pointer select-none items-center rounded-md",
+          index === activeIndex && "bg-state-hover text-foreground",
+        )}
+        onClick={() => selectOption(option, index)}
+        onPointerMove={() => highlightOption(index)}
+      >
+        <div
+          id={`${optionIdPrefix}-${index}`}
+          role="option"
+          aria-selected={index === activeIndex}
+          aria-label={
+            option.row !== null
+              ? undefined
+              : lifecycle === "archived"
+                ? "Show more archived threads"
+                : "Show more threads"
+          }
+          className={cn(
+            "flex min-w-0 flex-1 items-center rounded-md px-2 py-1.5",
+            option.row === null
+              ? "gap-1.5 text-xs text-subtle-foreground"
+              : "min-h-11 gap-3 text-left text-sm",
+          )}
+        >
+          {option.row === null ? (
+            <>
+              Show more
+              <Icon name="ChevronDown" className="size-3.5" aria-hidden />
+            </>
+          ) : (
+            <ThreadSearchPaletteRow row={option.row} />
+          )}
+        </div>
+        {option.row !== null && splitAvailable ? (
+          <button
+            type="button"
+            aria-label="Open in split"
+            aria-hidden={index !== activeIndex || !canSplit || undefined}
+            tabIndex={index === activeIndex && canSplit ? undefined : -1}
+            className={cn(
+              "ml-4 mr-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-subtle-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
+              (index !== activeIndex || !canSplit) && "invisible",
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              selectOption(option, index, true);
+            }}
+          >
+            <span className="mr-1">Open in split</span>
+            <PaletteShortcut>{`${splitModifier} ↵`}</PaletteShortcut>
+          </button>
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <PaletteShell
@@ -443,96 +555,50 @@ export function ThreadSearchPaletteMode({
       value={query}
     >
       {emptyMessage === null ? (
-        THREAD_LIFECYCLE_OPTIONS.map(({ value: lifecycle, label }) => {
-          if (!result.rows.some((row) => row.lifecycle === lifecycle)) {
-            return null;
-          }
-          const labelId = `${optionIdPrefix}-${lifecycle}-label`;
-          return (
+        <>
+          {referenceRows.length === 0 ? null : (
             <div
-              key={lifecycle}
               role="group"
-              aria-labelledby={labelId}
+              aria-labelledby={`${optionIdPrefix}-reference-label`}
               className="not-last:mb-2"
             >
-              <div id={labelId} className={PALETTE_SECTION_LABEL_CLASS}>
-                {label}
+              <div
+                id={`${optionIdPrefix}-reference-label`}
+                className={PALETTE_SECTION_LABEL_CLASS}
+              >
+                Best match
               </div>
               {options.map((option, index) =>
-                option.lifecycle !== lifecycle ? null : (
-                  <div
-                    key={
-                      option.row === null
-                        ? `more:${lifecycle}`
-                        : `${option.row.id}:${option.row.primaryText}`
-                    }
-                    className={cn(
-                      "flex min-w-0 cursor-pointer select-none items-center rounded-md",
-                      index === activeIndex && "bg-state-hover text-foreground",
-                    )}
-                    onClick={() => selectOption(option, index)}
-                    onPointerMove={() => highlightOption(index)}
-                  >
-                    <div
-                      id={`${optionIdPrefix}-${index}`}
-                      role="option"
-                      aria-selected={index === activeIndex}
-                      aria-label={
-                        option.row !== null
-                          ? undefined
-                          : lifecycle === "archived"
-                            ? "Show more archived threads"
-                            : "Show more threads"
-                      }
-                      className={cn(
-                        "flex min-w-0 flex-1 items-center rounded-md px-2 py-1.5",
-                        option.row === null
-                          ? "gap-1.5 text-xs text-subtle-foreground"
-                          : "min-h-11 gap-3 text-left text-sm",
-                      )}
-                    >
-                      {option.row === null ? (
-                        <>
-                          Show more
-                          <Icon
-                            name="ChevronDown"
-                            className="size-3.5"
-                            aria-hidden
-                          />
-                        </>
-                      ) : (
-                        <ThreadSearchPaletteRow row={option.row} />
-                      )}
-                    </div>
-                    {option.row !== null && splitAvailable ? (
-                      <button
-                        type="button"
-                        aria-label="Open in split"
-                        aria-hidden={
-                          index !== activeIndex || !canSplit || undefined
-                        }
-                        tabIndex={
-                          index === activeIndex && canSplit ? undefined : -1
-                        }
-                        className={cn(
-                          "ml-4 mr-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-subtle-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
-                          (index !== activeIndex || !canSplit) && "invisible",
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          selectOption(option, index, true);
-                        }}
-                      >
-                        <span className="mr-1">Open in split</span>
-                        <PaletteShortcut>{`${splitModifier} ↵`}</PaletteShortcut>
-                      </button>
-                    ) : null}
-                  </div>
-                ),
+                option.isReference === true
+                  ? renderOption(option, index)
+                  : null,
               )}
             </div>
-          );
-        })
+          )}
+          {THREAD_LIFECYCLE_OPTIONS.map(({ value: lifecycle, label }) => {
+            if (!result.rows.some((row) => row.lifecycle === lifecycle)) {
+              return null;
+            }
+            const labelId = `${optionIdPrefix}-${lifecycle}-label`;
+            return (
+              <div
+                key={lifecycle}
+                role="group"
+                aria-labelledby={labelId}
+                className="not-last:mb-2"
+              >
+                <div id={labelId} className={PALETTE_SECTION_LABEL_CLASS}>
+                  {label}
+                </div>
+                {options.map((option, index) =>
+                  option.lifecycle !== lifecycle || option.isReference === true
+                    ? null
+                    : renderOption(option, index),
+                )}
+              </div>
+            );
+          })}
+        </>
       ) : showThreadListEmptyState ||
         emptyMessage === NO_MATCHING_THREADS_MESSAGE ? (
         <ThreadListEmptyState

@@ -19,12 +19,18 @@ import {
   listPluginThreadMetadata,
   listThreadAncestors,
   listThreadDescendants,
+  findThreadsByReference,
   searchThreadsWithPendingInteractionState,
   updateThread,
   type ThreadSearchResultGroup as DbThreadSearchResultGroup,
   type UpdateThreadInput,
 } from "@bb/db";
-import type { Environment, Thread, ThreadListEntry } from "@bb/domain";
+import {
+  parseThreadReferences,
+  type Environment,
+  type Thread,
+  type ThreadListEntry,
+} from "@bb/domain";
 import { toEnvironmentResponse } from "../../services/environments/environment-response.js";
 import {
   threadIncludeOptionSchema,
@@ -40,6 +46,7 @@ import {
   type ThreadDescendantsListResponse,
   type ThreadCascadeListResponse,
   type ThreadRunningResponse,
+  type ThreadReferenceSearchResponse,
   type ThreadSearchResponse,
   type ThreadWithIncludesResponse,
   type PublicApiSchema,
@@ -95,6 +102,8 @@ interface BuildThreadResponseArgs {
   includes: Set<ThreadIncludeOption>;
   thread: Thread;
 }
+
+const THREAD_REFERENCE_RESULT_LIMIT = 10;
 
 type ThreadSearchResultGroupResponse = ThreadSearchResponse["active"];
 
@@ -388,6 +397,31 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
         })),
       }) satisfies ThreadSearchResponse,
     );
+  });
+
+  get(routes.findByReference, (context, query) => {
+    const references = parseThreadReferences(query.query);
+    if (references.length === 0) {
+      return context.json({
+        references,
+        results: [],
+      } satisfies ThreadReferenceSearchResponse);
+    }
+    const matches = findThreadsByReference(deps.db, {
+      references,
+      limit: THREAD_REFERENCE_RESULT_LIMIT,
+    });
+    const entries = toThreadListEntryResponses(deps, {
+      threads: matches.map((match) => match.thread),
+    });
+    const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+    return context.json({
+      references,
+      results: matches.flatMap((match) => {
+        const thread = entriesById.get(match.thread.id);
+        return thread === undefined ? [] : [{ thread, reasons: match.reasons }];
+      }),
+    } satisfies ThreadReferenceSearchResponse);
   });
 
   post(routes.resolveMentions, (context, payload) => {

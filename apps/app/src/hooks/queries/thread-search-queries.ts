@@ -1,11 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ThreadSearchResponse } from "@bb/server-contract";
+import { parseThreadReferences } from "@bb/domain";
+import type {
+  ThreadReferenceSearchResponse,
+  ThreadSearchResponse,
+} from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
 import { useDebouncedValue } from "../useDebouncedValue";
-import { threadSearchQueryKey } from "./query-keys";
+import {
+  threadReferenceSearchQueryKey,
+  threadSearchQueryKey,
+} from "./query-keys";
 
 const THREAD_SEARCH_STALE_TIME_MS = 10_000;
 const THREAD_SEARCH_DEBOUNCE_MS = 150;
+const REFERENCE_DEBOUNCE_MS = 80;
 export const THREAD_SEARCH_LIMIT_PER_GROUP = 20;
 const THREAD_SEARCH_MIN_NON_WHITESPACE_CHARS = 2;
 
@@ -71,5 +79,40 @@ export function useThreadSearch({
     isError: threadSearchQuery.isError,
     isFetching: threadSearchQuery.isFetching,
     isLoading: threadSearchQuery.isLoading,
+  };
+}
+
+interface UseThreadReferenceSearchArgs {
+  active: boolean;
+  query: string;
+}
+
+export interface UseThreadReferenceSearchResult {
+  data: ThreadReferenceSearchResponse | undefined;
+  isReference: boolean;
+  isPending: boolean;
+}
+
+export function useThreadReferenceSearch({
+  active,
+  query,
+}: UseThreadReferenceSearchArgs): UseThreadReferenceSearchResult {
+  const debouncedQuery = useDebouncedValue(query, REFERENCE_DEBOUNCE_MS);
+  const trimmedQuery = debouncedQuery.trim();
+  const isReference = active && parseThreadReferences(trimmedQuery).length > 0;
+  const isDebouncing = active && query.trim() !== trimmedQuery;
+  const result = useQuery<ThreadReferenceSearchResponse>({
+    queryKey: threadReferenceSearchQueryKey(trimmedQuery),
+    queryFn: ({ signal }) =>
+      sdk.threads.findByReference({ query: trimmedQuery, signal }),
+    enabled: isReference,
+    staleTime: THREAD_SEARCH_STALE_TIME_MS,
+  });
+  return {
+    data: isReference ? result.data : undefined,
+    isReference,
+    isPending: isDebouncing
+      ? parseThreadReferences(query.trim()).length > 0
+      : isReference && result.isPending,
   };
 }

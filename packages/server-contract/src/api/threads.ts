@@ -27,6 +27,8 @@ import {
   threadOriginKindSchema,
   threadListEntrySchema,
   threadQueuedMessageSchema,
+  threadReferenceReasonSchema,
+  threadReferenceSchema,
   threadSearchSourceKindSchema,
   threadStatusSchema,
   threadTimelineActivePromptModeSchema,
@@ -1118,6 +1120,30 @@ export const threadRunningEntrySchema = z.object({
 
 export const threadRunningResponseSchema = z.array(threadRunningEntrySchema);
 export type ThreadRunningResponse = z.infer<typeof threadRunningResponseSchema>;
+
+export const threadReferenceMatchSchema = z
+  .object({
+    thread: threadListEntrySchema,
+    reasons: z.array(threadReferenceReasonSchema).min(1),
+  })
+  .strict();
+
+export const threadReferenceSearchResponseSchema = z
+  .object({
+    references: z.array(threadReferenceSchema),
+    results: z.array(threadReferenceMatchSchema),
+  })
+  .strict();
+export type ThreadReferenceSearchResponse = z.infer<
+  typeof threadReferenceSearchResponseSchema
+>;
+
+export const threadReferenceSearchQuerySchema = z.object({
+  query: z.string().trim().min(1),
+});
+export type ThreadReferenceSearchQuery = z.infer<
+  typeof threadReferenceSearchQuerySchema
+>;
 
 export const threadSearchQuerySchema = z.object({
   query: z.string().trim().min(2),

@@ -209,6 +209,11 @@ type ThreadSearchQueryKey = readonly [
   typeof THREAD_SEARCH_QUERY_KEY,
   ThreadSearchQueryFilters,
 ];
+type ThreadReferenceSearchQueryKey = readonly [
+  typeof THREAD_SEARCH_QUERY_KEY,
+  "reference",
+  string,
+];
 type ThreadSearchQueryKeyPrefix = readonly [typeof THREAD_SEARCH_QUERY_KEY];
 type ArchivedThreadsListQueryKey = readonly [
   typeof THREADS_QUERY_KEY,
@@ -732,6 +737,12 @@ export function threadSearchQueryKey(
   filters: ThreadSearchQueryFilters,
 ): ThreadSearchQueryKey {
   return [THREAD_SEARCH_QUERY_KEY, filters];
+}
+
+export function threadReferenceSearchQueryKey(
+  query: string,
+): ThreadReferenceSearchQueryKey {
+  return [THREAD_SEARCH_QUERY_KEY, "reference", query];
 }
 
 export function threadSearchQueryKeyPrefix(): ThreadSearchQueryKeyPrefix {
