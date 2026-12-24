@@ -183,6 +183,7 @@ export function mergeRefMatches(
     const added = group.results.length - rest.length;
     return {
       total: group.total - added + mine.length,
+      totalCapped: group.totalCapped,
       results: [
         ...mine.map((match) => ({
           thread: match.thread,
