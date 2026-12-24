@@ -153,13 +153,16 @@ export function useQuestionFormDraft(
           typeof update === "number" ? update : update(current.currentIndex),
       });
     },
-    clearDraft: () => {
-      setRetainedDraft(draft);
+    clearDraft: (submitted?: QuestionFormState) => {
+      const settled: QuestionDraft = submitted
+        ? { ...draft, formState: submitted }
+        : draft;
+      setRetainedDraft(settled);
       if (
         !storageKey ||
         typeof window === "undefined" ||
         JSON.stringify(getSnapshot().formState) !==
-          JSON.stringify(draft.formState)
+          JSON.stringify(settled.formState)
       )
         return;
       try {
