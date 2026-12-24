@@ -169,12 +169,13 @@ describe("mergeRefMatches", () => {
       {
         active: {
           total: 2,
+          totalCapped: false,
           results: [
             { thread: other, matches: [] },
             { thread: owner, matches: [] },
           ],
         },
-        archived: { total: 0, results: [] },
+        archived: { total: 0, totalCapped: false, results: [] },
       },
       [
         { thread: owner, reason: "On branch x" },
