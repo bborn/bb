@@ -17,6 +17,7 @@ import {
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
+import { useThreadReferenceLinks } from "@/hooks/useThreadReferenceLinks";
 import {
   ThreadTimelineNavigationProvider,
   useThreadTimelineNavigation,
@@ -121,6 +122,7 @@ function PluginThreadChatBody({
 }: PluginThreadChatBodyProps) {
   const threadQuery = useThread(threadId, { enabled: threadId.length > 0 });
   const thread = threadQuery.data;
+  const referenceLinks = useThreadReferenceLinks(thread?.projectId);
   const hasComposer = variant !== "timeline";
   useThreadTimelineSubscription(threadId, { enabled: threadId.length > 0 });
   const markThreadRead = useMarkThreadRead();
@@ -328,6 +330,7 @@ function PluginThreadChatBody({
           environmentId={thread.environmentId}
           hostId={environment?.hostId ?? null}
           onOpenLocalFileLink={onOpenLocalFileLink}
+          references={referenceLinks}
           resolveMentionLink={resolveMentionLink}
           threadId={thread.id}
           workspaceRootPath={workspaceRootPath}

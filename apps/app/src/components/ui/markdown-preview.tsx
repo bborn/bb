@@ -73,6 +73,10 @@ import { highlightMarkdownCode } from "./markdown-code-highlight.js";
 import "./markdown-code-highlight.css";
 import { normalizeLocalFileMarkdownLinks } from "./markdown-local-file-link-normalize.js";
 import {
+  areMarkdownReferenceLinksEqual,
+  remarkReferenceLinks,
+} from "./markdown-reference-links.js";
+import {
   buildLocalFileAnchorHref,
   type MarkdownAbsoluteLocalFileLinkRouting,
   type MarkdownRelativeLocalFileLinkRouting,
@@ -456,6 +460,7 @@ function areMarkdownLinkRoutingsEqual({
   if (previous === undefined || next === undefined) return false;
   return (
     previous.onOpenLink === next.onOpenLink &&
+    areMarkdownReferenceLinksEqual(previous.references, next.references) &&
     areMarkdownLocalFileLinkRoutingsEqual({
       next: next.localFile,
       previous: previous.localFile,
@@ -1795,7 +1800,7 @@ function MarkdownPreviewComponent({
       threadMentions,
     ],
   );
-  const baseRemarkPlugins = resolveMarkdownRemarkPlugins({
+  const cachedRemarkPlugins = resolveMarkdownRemarkPlugins({
     breaks:
       threadMentions?.preserveSoftBreaks === true ||
       promptMentions !== undefined,
@@ -1804,6 +1809,17 @@ function MarkdownPreviewComponent({
     promptMentions: promptMentions !== undefined,
     threadMentions: threadMentions !== undefined,
   });
+  const referenceLinks = linkRouting?.references;
+  const baseRemarkPlugins = useMemo((): MarkdownRemarkPlugins => {
+    if (referenceLinks === undefined) return cachedRemarkPlugins;
+    return [
+      ...cachedRemarkPlugins,
+      [
+        remarkReferenceLinks,
+        { localFile: localFileRouting, references: referenceLinks },
+      ],
+    ];
+  }, [cachedRemarkPlugins, localFileRouting, referenceLinks]);
   const codeFenceRegistry = useCodeFenceLanguages();
   const remarkPlugins = useMemo((): MarkdownRemarkPlugins => {
     const plugins: MarkdownRemarkPlugins = [...baseRemarkPlugins];
