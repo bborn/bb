@@ -89,7 +89,6 @@ interface CodexEventTranslationState {
   injectedToolsByName: Map<string, CodexInjectedTool>;
   retryErrorsByTurnKey: Map<string, CodexRetryErrorContext>;
   runningCommandsByThreadId: Map<string, Map<string, CodexRunningCommand>>;
-  mcpServersNeedingSignIn: Set<string>;
 }
 
 export function createCodexEventTranslationState(): CodexEventTranslationState {
@@ -99,7 +98,6 @@ export function createCodexEventTranslationState(): CodexEventTranslationState {
     injectedToolsByName: new Map(),
     retryErrorsByTurnKey: new Map(),
     runningCommandsByThreadId: new Map(),
-    mcpServersNeedingSignIn: new Set(),
   };
 }
 
@@ -1680,31 +1678,8 @@ export function translateCodexEventToDeltas(
             : {}),
         },
       ];
-    case "mcpServer/startupStatus/updated": {
-      const { name, status, error, failureReason } = handledEvent.params;
-      if (status === "ready") {
-        state.mcpServersNeedingSignIn.delete(name);
-        return [];
-      }
-      if (
-        status !== "failed" ||
-        (failureReason !== "reauthenticationRequired" &&
-          !(error ?? "").includes("mcp login")) ||
-        state.mcpServersNeedingSignIn.has(name)
-      ) {
-        return [];
-      }
-      state.mcpServersNeedingSignIn.add(name);
-      return [
-        {
-          kind: "provider.warning",
-          category: "general",
-          summary: `MCP server "${name}" needs you to sign in again`,
-          details: `Run codex mcp login ${name} on the machine running this thread, then send a message.`,
-          mcpSignIn: { server: name },
-        },
-      ];
-    }
+    case "mcpServer/startupStatus/updated":
+      return [];
     default:
       return assertNever(handledEvent);
   }

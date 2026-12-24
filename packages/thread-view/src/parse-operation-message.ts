@@ -605,6 +605,9 @@ export function parseOperationMessage(
   }
 
   if (decoded.type === "provider/warning") {
+    if (decoded.mcpSignIn !== undefined) {
+      return null;
+    }
     const category = decoded.category;
     const isDeprecation = category === "deprecation";
     const isConfig = category === "config";
@@ -625,9 +628,6 @@ export function parseOperationMessage(
       title,
       detail: detail.length > 0 ? detail : undefined,
       status: "completed",
-      ...(decoded.mcpSignIn !== undefined
-        ? { mcpSignIn: { server: decoded.mcpSignIn.server } }
-        : {}),
     });
   }
 

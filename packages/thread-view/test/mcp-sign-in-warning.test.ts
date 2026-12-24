@@ -6,7 +6,7 @@ import {
 } from "./timeline-test-harness.js";
 
 describe("MCP sign-in warnings", () => {
-  it("stay visible outside a collapsed turn while other warnings fold into it", () => {
+  it("are hidden while other warnings still render", () => {
     const event = createTimelineEventFactory({
       threadId: "thr_mcp_warning",
       turnId: "turn-1",
@@ -45,15 +45,8 @@ describe("MCP sign-in warnings", () => {
       },
     });
 
-    const topLevelWarningTitles = rendered.rows.flatMap((row) =>
-      row.kind === "system" &&
-      row.systemKind === "operation" &&
-      row.operationKind === "warning"
-        ? [row.title]
-        : [],
-    );
-    expect(topLevelWarningTitles).toEqual([
-      'MCP server "linear" needs you to sign in again',
-    ]);
+    const warningTitles = JSON.stringify(rendered.rows);
+    expect(warningTitles).toContain("Plain turn warning");
+    expect(warningTitles).not.toContain("sign in again");
   });
 });

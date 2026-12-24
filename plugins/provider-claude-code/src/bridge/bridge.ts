@@ -289,7 +289,6 @@ interface ThreadSession {
   recoveryHintRaisedThisTurn: "authRequired" | "rateLimited" | null;
   streamEnded: boolean;
   translator: ClaudeDeltaTranslator;
-  checkMcpServerStatusAfterTurn: boolean;
   pendingInteractiveRequests: Map<string | number, PendingInteractiveRequest>;
   permissionEscalationByAgentId: Map<string, PermissionEscalation | null>;
   permissionEscalationByPromptId: Map<string, PermissionEscalation | null>;
@@ -314,7 +313,6 @@ interface ThreadAttachment {
   forkBoundary: string | null;
   providerThreadId?: string;
   publishedProviderCommands: string | null;
-  mcpServersNeedingSignIn: Set<string>;
   sessionPermissionGrants: ClaudeSessionPermissionGrant[];
   threadIdRef: ThreadIdRef;
 }
@@ -1223,7 +1221,6 @@ function createThreadAttachment(
       ? { providerThreadId: args.providerThreadId }
       : {}),
     publishedProviderCommands: null,
-    mcpServersNeedingSignIn: new Set(),
     sessionPermissionGrants: [],
     threadIdRef: args.threadIdRef,
   };
@@ -1273,7 +1270,6 @@ function createThreadSession(attachment: ThreadAttachment): ThreadSession {
     recoveryHintRaisedThisTurn: null,
     streamEnded: false,
     translator,
-    checkMcpServerStatusAfterTurn: false,
     pendingInteractiveRequests: new Map(),
     permissionEscalationByAgentId: new Map(),
     permissionEscalationByPromptId: new Map(),
@@ -1692,50 +1688,6 @@ function refreshProviderCommands(threadSession: ThreadSession): void {
   );
 }
 
-interface ClaudeMcpServerState {
-  name: string;
-  status: string;
-  source?: string | undefined;
-  scope?: string | undefined;
-}
-
-function announceClaudeMcpSignIns(
-  threadSession: ThreadSession,
-  threadId: string,
-  servers: readonly ClaudeMcpServerState[],
-): void {
-  const needingSignIn = threadSession.attachment.mcpServersNeedingSignIn;
-  const deltas: ThreadDelta[] = [];
-  let pending = false;
-  for (const server of servers) {
-    if (server.source === "claudeai" || server.scope === "claudeai") {
-      continue;
-    }
-    if (server.status === "pending") {
-      pending = true;
-    } else if (server.status === "connected") {
-      needingSignIn.delete(server.name);
-    } else if (
-      server.status === "needs-auth" &&
-      !needingSignIn.has(server.name)
-    ) {
-      needingSignIn.add(server.name);
-      deltas.push({
-        kind: "provider.warning",
-        category: "general",
-        summary: `MCP server "${server.name}" needs you to sign in again`,
-        details:
-          "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
-        mcpSignIn: { server: server.name },
-      });
-    }
-  }
-  threadSession.checkMcpServerStatusAfterTurn = pending;
-  if (deltas.length > 0) {
-    sendThreadDeltas(threadId, deltas);
-  }
-}
-
 function createOnSdkMessage(
   args: CreateSdkCallbackArgs,
 ): (message: SDKMessage) => void {
@@ -1780,11 +1732,6 @@ function createOnSdkMessage(
       message,
     });
     if (message.type === "system" && message.subtype === "init") {
-      announceClaudeMcpSignIns(
-        threadSession,
-        args.threadIdRef.current,
-        message.mcp_servers,
-      );
       refreshProviderCommands(threadSession);
     } else if (
       message.type === "system" &&
@@ -1792,24 +1739,6 @@ function createOnSdkMessage(
     ) {
       threadSession.commandListGeneration += 1;
       publishProviderCommands(threadSession, message.commands);
-    }
-    if (
-      message.type === "result" &&
-      threadSession.checkMcpServerStatusAfterTurn
-    ) {
-      threadSession.checkMcpServerStatusAfterTurn = false;
-      void threadSession.session.mcpServerStatus().then(
-        (servers) => {
-          if (!threadSession.closing) {
-            announceClaudeMcpSignIns(
-              threadSession,
-              args.threadIdRef.current,
-              servers,
-            );
-          }
-        },
-        () => {},
-      );
     }
     if (
       message.type === "result" ||
