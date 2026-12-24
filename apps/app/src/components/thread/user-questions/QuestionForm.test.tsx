@@ -216,6 +216,21 @@ describe("choosing an option answers right away", () => {
     });
   });
 
+  it("clears the saved draft and keeps the chosen answer shown after a click-submit", async () => {
+    const draftKey = "thr_draft:pint_click_submit";
+    const storageKey = `bb.question-draft.v1:${draftKey}`;
+    try {
+      const slot = render(singleSelect, { draftKey, submit: async () => {} });
+      await act(async () => fireEvent.click(getButtonByText(slot, "SQLite")));
+      expect(window.localStorage.getItem(storageKey)).toBeNull();
+      expect(getButtonByText(slot, "SQLite").getAttribute("aria-pressed")).toBe(
+        "true",
+      );
+    } finally {
+      window.localStorage.removeItem(storageKey);
+    }
+  });
+
   it("does not send twice on a second click while submitting", async () => {
     let finish: () => void = () => {};
     const submit = vi.fn(
@@ -694,6 +709,9 @@ describe("multi-select and multi-question flows", () => {
   it.each(["submit", "cancel"] as const)(
     "retains drafts on failed %s and clears them only after success",
     async (action) => {
+      const multiChoice: InteractionPayload = {
+        questions: [{ ...singleSelect.questions[0]!, multiSelect: true }],
+      };
       const draftKey = `thr_draft:pint_${action}`;
       const storageKey = `bb.question-draft.v1:${draftKey}`;
       const original = window.localStorage.getItem(storageKey);
@@ -701,13 +719,16 @@ describe("multi-select and multi-question flows", () => {
         const handler = vi.fn<() => Promise<void>>(async () => {
           throw new Error("offline");
         });
-        const slot = render(singleSelect, { draftKey, [action]: handler });
-        await act(async () => {
-          fireEvent.click(getButtonByText(slot, "SQLite"));
-          if (action === "cancel") {
-            fireEvent.click(getButtonByText(slot, "Cancel"));
-          }
-        });
+        const slot = render(multiChoice, { draftKey, [action]: handler });
+        fireEvent.click(getButtonByText(slot, "SQLite"));
+        await act(async () =>
+          fireEvent.click(
+            getButtonByText(
+              slot,
+              action === "submit" ? "Submit answer" : "Cancel",
+            ),
+          ),
+        );
         slot.unmount();
         let finish: () => void = () => {};
         handler.mockImplementation(
@@ -716,18 +737,21 @@ describe("multi-select and multi-question flows", () => {
               finish = resolve;
             }),
         );
-        const restored = render(singleSelect, { draftKey, [action]: handler });
+        const restored = render(multiChoice, { draftKey, [action]: handler });
         expect(
           getButtonByText(restored, "SQLite").getAttribute("aria-pressed"),
         ).toBe("true");
         fireEvent.click(
-          getButtonByText(restored, action === "submit" ? "SQLite" : "Cancel"),
+          getButtonByText(
+            restored,
+            action === "submit" ? "Submit answer" : "Cancel",
+          ),
         );
         expect(window.localStorage.getItem(storageKey)).not.toBeNull();
         restored.unmount();
         await act(async () => finish());
         expect(window.localStorage.getItem(storageKey)).toBeNull();
-        const cleared = render(singleSelect, { draftKey });
+        const cleared = render(multiChoice, { draftKey });
         expect(
           getButtonByText(cleared, "SQLite").getAttribute("aria-pressed"),
         ).toBe("false");
@@ -928,17 +952,19 @@ describe("question answer dictation", () => {
   });
 
   it("ignores late transcripts after the custom answer is closed", async () => {
-    const slot = render(singleSelect);
+    const slot = render({
+      questions: [{ ...singleSelect.questions[0]!, multiSelect: true }],
+    });
     fireEvent.click(getButtonByText(slot, "Other…"));
     fireEvent.change(slot.getByRole("textbox"), {
       target: { value: "Keep this" },
     });
     const recording = vi.mocked(useVoiceInput).mock.calls.at(-1)?.[0];
-    fireEvent.click(getButtonByText(slot, "Postgres"));
     fireEvent.click(getButtonByText(slot, "Other…"));
     await act(async () => {
       await recording?.onTranscript("discard this", "insert");
     });
+    fireEvent.click(getButtonByText(slot, "Other…"));
     expect(slot.getByRole("textbox")).toHaveProperty("value", "Keep this");
   });
 

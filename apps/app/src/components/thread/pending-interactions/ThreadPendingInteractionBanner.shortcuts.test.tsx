@@ -67,7 +67,7 @@ const question: PendingInteraction = {
         id: "path",
         prompt: "Which path should I take?",
         shortLabel: "Path",
-        multiSelect: false,
+        multiSelect: true,
         allowFreeText: false,
         required: true,
         options: [
@@ -122,7 +122,7 @@ describe("ThreadPendingInteractionBanner question shortcuts", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     pressDigit("2");
-    expect(pressedState("A")).toBe("false");
+    expect(pressedState("A")).toBe("true");
     expect(pressedState("B")).toBe("true");
   });
 });

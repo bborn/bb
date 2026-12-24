@@ -704,7 +704,7 @@ export function QuestionForm({
     try {
       await onSubmit(buildQuestionAnswers(questions, state));
       setSettledAction("submit");
-      clearDraft();
+      clearDraft(state);
     } catch {
       submittingRef.current = false;
     }
@@ -716,6 +716,7 @@ export function QuestionForm({
   };
 
   const pickOption = (question: Question, optionValue: string): void => {
+    if (submittingRef.current) return;
     handleToggleOption(question, optionValue);
     if (question.multiSelect) return;
     if (disabled || voiceBusy || attachments?.busy === true) return;
