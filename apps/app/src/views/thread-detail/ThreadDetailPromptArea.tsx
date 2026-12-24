@@ -2428,11 +2428,13 @@ export function ThreadDetailPromptArea({
       <ThreadPendingInteractionBanners
         interactions={orderedPendingInteractions}
         threadId={thread.id}
+        projectId={projectId}
       />
     );
   }, [
     hasPendingInteraction,
     orderedPendingInteractions,
+    projectId,
     shouldHideComposer,
     thread.id,
   ]);

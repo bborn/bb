@@ -2,6 +2,11 @@ import type {
   PendingInteraction,
   ProviderPendingInteraction,
 } from "@bb/domain";
+import { useState } from "react";
+import {
+  QuestionForm,
+  type QuestionFormAttachmentItem,
+} from "@bb/shared-ui/question-form";
 import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 
@@ -124,6 +129,7 @@ export function Overview() {
           <ThreadPendingInteractionBanners
             interactions={[singleQuestion]}
             threadId={singleQuestion.threadId}
+            projectId="proj_story"
           />
         </PromptStage>
       </StoryRow>
@@ -151,6 +157,53 @@ export function Overview() {
           />
         </PromptStage>
       </StoryRow>
+    </StoryCard>
+  );
+}
+
+const imageQuestions = [
+  {
+    id: "layout",
+    prompt: "Which layout should the settings page use?",
+    shortLabel: "Layout",
+    multiSelect: false,
+    options: [
+      { value: "tabs", label: "Tabs", description: "One tab per section." },
+      { value: "list", label: "Single list" },
+    ],
+    allowFreeText: true,
+    required: true,
+  },
+];
+
+export function OtherAnswerWithImage() {
+  const [items, setItems] = useState<readonly QuestionFormAttachmentItem[]>([
+    { key: "/tmp/layout-sketch.png", name: "layout-sketch.png" },
+  ]);
+  return (
+    <StoryCard className="m-0 p-4">
+      <PromptStage>
+        <QuestionForm
+          draftKey="story-other-answer-with-image"
+          questions={imageQuestions}
+          disabled={false}
+          cancelDisabled={false}
+          onSubmit={() => {}}
+          onCancel={() => {}}
+          attachments={{
+            itemsFor: () => items,
+            busy: false,
+            error: null,
+            onAdd: (_questionId, files) =>
+              setItems((current) => [
+                ...current,
+                ...files.map((file) => ({ key: file.name, name: file.name })),
+              ]),
+            onRemove: (_questionId, key) =>
+              setItems((current) => current.filter((item) => item.key !== key)),
+          }}
+        />
+      </PromptStage>
     </StoryCard>
   );
 }

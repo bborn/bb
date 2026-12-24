@@ -105,6 +105,7 @@ Interactions:
   bb thread interactions grant <interaction-id> [id] --scope turn|session
                                            Grant a permission interaction
   bb thread interactions answer <interaction-id> [id] --choice <questionId=value> --text <questionId=text>
+                                 [--image <path>] [--file <path>]
                                            Answer a provider's user question
   bb thread interactions respond <interaction-id> [id] --value '<json>'
                                            Answer a plugin form: a plugin's own request, or a request the agent raised through a provider (kind `<pluginId>/<name>`)
@@ -112,6 +113,8 @@ Interactions:
     --json                                 Machine-readable output (every subcommand)
 
   `answer` may skip questions that `show` marks Optional.
+  `answer --image/--file` sends those attachments to the agent as a message
+  right after the answer, like images added to a question's Other field in the app.
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.
   A provider's plugin-defined request cannot be cancelled; stop the thread to
   back out of it.

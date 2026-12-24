@@ -7,7 +7,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
-import { QuestionForm } from "@bb/shared-ui/question-form";
+import {
+  QuestionForm,
+  type QuestionFormAttachments,
+} from "@bb/shared-ui/question-form";
 import type {
   Question,
   QuestionAnswer,
@@ -106,6 +109,7 @@ function render(
     draftKey?: string;
     density?: "default" | "compact";
     promptShownAbove?: string;
+    attachments?: QuestionFormAttachments;
   } = {},
 ) {
   return renderReact(
@@ -125,6 +129,7 @@ function render(
           onCancel={() => {
             return handlers.cancel?.();
           }}
+          attachments={handlers.attachments}
         />
       </ThreadQuestionFormHost>
     </AppCommandProvider>,
@@ -841,5 +846,73 @@ describe("question tabs on a narrow card", () => {
     fireEvent.click(getButtonByText(slot, "Q1"));
     expect(viewport(slot).scrollLeft).toBe(0);
     expect(fades(slot)).toEqual({ left: false, right: true });
+  });
+});
+
+describe("images in the Other field", () => {
+  const image = () => new File(["x"], "shot.png", { type: "image/png" });
+  const attachmentsFor = (
+    items: { key: string; name: string }[] = [],
+  ): QuestionFormAttachments => ({
+    itemsFor: vi.fn(() => items),
+    busy: false,
+    error: null,
+    onAdd: vi.fn(),
+    onRemove: vi.fn(),
+  });
+
+  it("takes pasted, picked and dropped images for the question being answered", () => {
+    const attachments = attachmentsFor();
+    const slot = render(singleSelect, { attachments });
+    fireEvent.keyDown(document.body, { key: "3" });
+    const textarea = slot.getByLabelText("Database answer");
+
+    const pasted = image();
+    fireEvent.paste(textarea, { clipboardData: { files: [pasted] } });
+    expect(attachments.onAdd).toHaveBeenLastCalledWith("q0", [pasted]);
+
+    const picked = image();
+    const input =
+      slot.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.accept).toBe("image/*");
+    fireEvent.change(input, { target: { files: [picked] } });
+    expect(attachments.onAdd).toHaveBeenLastCalledWith("q0", [picked]);
+
+    const dropped = image();
+    fireEvent.drop(textarea, {
+      dataTransfer: { types: ["Files"], files: [dropped] },
+    });
+    expect(attachments.onAdd).toHaveBeenLastCalledWith("q0", [dropped]);
+    expect(slot.getByText("Attach image")).toBeTruthy();
+  });
+
+  it("lists attached images with a remove button and leaves plain text pastes alone", () => {
+    const attachments = attachmentsFor([
+      { key: "/a/shot.png", name: "shot.png" },
+    ]);
+    const slot = render(singleSelect, { attachments });
+    fireEvent.keyDown(document.body, { key: "3" });
+    fireEvent.click(slot.getByLabelText("Remove shot.png"));
+    expect(attachments.onRemove).toHaveBeenCalledWith("q0", "/a/shot.png");
+    const textarea = slot.getByLabelText("Database answer");
+    expect(fireEvent.paste(textarea, { clipboardData: { files: [] } })).toBe(
+      true,
+    );
+    expect(attachments.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("holds the answer while images are still uploading", () => {
+    const attachments = { ...attachmentsFor(), busy: true };
+    const slot = render(singleSelect, { attachments });
+    fireEvent.click(slot.getByRole("button", { name: /SQLite/ }));
+    expect(
+      getButtonByText(slot, "Submit answer").hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("offers no attaching without an attachments host", () => {
+    const slot = render(singleSelect);
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(slot.queryByText("Attach image")).toBeNull();
   });
 });
