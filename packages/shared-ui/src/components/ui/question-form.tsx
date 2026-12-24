@@ -673,6 +673,12 @@ export function QuestionForm({
     [setFormState],
   );
 
+  const submittingRef = useRef(false);
+  const formStateRef = useRef(formState);
+  useLayoutEffect(() => {
+    formStateRef.current = formState;
+  });
+
   const handleToggleOption = useCallback(
     (question: Question, optionValue: string): void => {
       updateQuestionState(question, (state) => {
@@ -688,6 +694,69 @@ export function QuestionForm({
     [updateQuestionState],
   );
 
+  const handleFreeTextChange = (question: Question, value: string): void => {
+    updateQuestionState(question, (state) => ({ ...state, otherText: value }));
+  };
+
+  const submitState = async (state: QuestionFormState): Promise<void> => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await onSubmit(buildQuestionAnswers(questions, state));
+      setSettledAction("submit");
+      clearDraft();
+    } catch {
+      submittingRef.current = false;
+    }
+  };
+
+  const submitAnswer = async (): Promise<void> => {
+    if (disabled || voiceBusy || !canSubmit) return;
+    await submitState(formState);
+  };
+
+  const pickOption = (question: Question, optionValue: string): void => {
+    handleToggleOption(question, optionValue);
+    if (question.multiSelect) return;
+    if (disabled || voiceBusy || attachments?.busy === true) return;
+    const index = questions.findIndex((item) => item.id === question.id);
+    if (index < 0) return;
+    if (index < questions.length - 1) {
+      setCurrentIndex(index + 1);
+      return;
+    }
+    const current = formStateRef.current;
+    const next: QuestionFormState = {
+      ...current,
+      [question.id]: {
+        ...answerStateFor(current, question),
+        selected: [optionValue],
+        otherSelected: false,
+      },
+    };
+    const needsText =
+      attachments !== undefined &&
+      questions.some((item) => {
+        const state = answerStateFor(next, item);
+        return (
+          state.otherSelected &&
+          state.otherText.trim() === "" &&
+          attachments.itemsFor(item.id).length > 0
+        );
+      });
+    if (!areRequiredQuestionsAnswered(questions, next) || needsText) return;
+    void submitState(next);
+  };
+  const pickOptionRef = useRef(pickOption);
+  useLayoutEffect(() => {
+    pickOptionRef.current = pickOption;
+  });
+  const handlePickOption = useCallback(
+    (question: Question, optionValue: string): void =>
+      pickOptionRef.current(question, optionValue),
+    [],
+  );
+
   const handleSelectOther = useCallback(
     (question: Question): void => {
       updateQuestionState(question, (state) =>
@@ -698,19 +767,6 @@ export function QuestionForm({
     },
     [updateQuestionState],
   );
-
-  const handleFreeTextChange = (question: Question, value: string): void => {
-    updateQuestionState(question, (state) => ({ ...state, otherText: value }));
-  };
-
-  const submitAnswer = async (): Promise<void> => {
-    if (disabled || voiceBusy || !canSubmit) return;
-    try {
-      await onSubmit(buildQuestionAnswers(questions, formState));
-      setSettledAction("submit");
-      clearDraft();
-    } catch {}
-  };
 
   const handleAdvance = (): void => {
     if (navigationDisabled) return;
@@ -769,7 +825,7 @@ export function QuestionForm({
       const choice = resolveQuestionShortcutChoice(currentQuestion, index);
       if (!choice) return false;
       if (choice.kind === "option") {
-        handleToggleOption(currentQuestion, choice.value);
+        handlePickOption(currentQuestion, choice.value);
         formRef.current?.focus();
       } else handleSelectOther(currentQuestion);
       return true;
@@ -779,7 +835,7 @@ export function QuestionForm({
     voiceBusy,
     currentQuestion,
     registerChoiceHandler,
-    handleToggleOption,
+    handlePickOption,
     handleSelectOther,
   ]);
 
@@ -854,7 +910,7 @@ export function QuestionForm({
           question={currentQuestion}
           state={currentState}
           onToggleOption={(optionValue) =>
-            handleToggleOption(currentQuestion, optionValue)
+            handlePickOption(currentQuestion, optionValue)
           }
           onSelectOther={() => handleSelectOther(currentQuestion)}
           onFreeTextChange={(value) =>

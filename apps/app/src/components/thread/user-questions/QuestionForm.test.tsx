@@ -149,6 +149,123 @@ function getButtonByText(
   return button;
 }
 
+describe("choosing an option answers right away", () => {
+  const twoSingles: InteractionPayload = {
+    questions: [
+      { ...singleSelect.questions[0]!, id: "a", shortLabel: "First" },
+      { ...singleSelect.questions[0]!, id: "b", shortLabel: "Second" },
+    ],
+  };
+
+  it("submits a lone single-choice question on click", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = render(singleSelect, { submit });
+    fireEvent.click(getButtonByText(slot, "SQLite"));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      answers: { q0: { selected: ["q0o1"] } },
+    });
+  });
+
+  it("submits on a number key too", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    render(singleSelect, { submit });
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      answers: { q0: { selected: ["q0o0"] } },
+    });
+  });
+
+  it("moves to the next question on click, lets him go back, and submits on the last", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = render(twoSingles, { submit });
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(slot.getByText("2 of 2")).toBeTruthy();
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(getButtonByText(slot, "Back"));
+    expect(slot.getByText("1 of 2")).toBeTruthy();
+    expect(getButtonByText(slot, "Postgres").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(getButtonByText(slot, "SQLite"));
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      answers: { a: { selected: ["q0o1"] }, b: { selected: ["q0o0"] } },
+    });
+  });
+
+  it("does not submit from the last question while an earlier required one is open", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = render(twoSingles, { submit });
+    fireEvent.click(getButtonByText(slot, "Second"));
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("keeps multi-select on the Submit button", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = render(
+      { questions: [{ ...singleSelect.questions[0]!, multiSelect: true }] },
+      { submit },
+    );
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    fireEvent.click(getButtonByText(slot, "SQLite"));
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(getButtonByText(slot, "Submit answer"));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      answers: { q0: { selected: ["q0o0", "q0o1"] } },
+    });
+  });
+
+  it("does not send twice on a second click while submitting", async () => {
+    let finish: () => void = () => {};
+    const submit = vi.fn(
+      (_value: InteractionResponse) =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const slot = render(singleSelect, { submit });
+    fireEvent.click(getButtonByText(slot, "SQLite"));
+    fireEvent.click(getButtonByText(slot, "SQLite"));
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(submit).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+  });
+
+  it("stays on screen after a failed submit and sends again on the next click", async () => {
+    const submit = vi
+      .fn<(value: InteractionResponse) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(undefined);
+    const slot = render(singleSelect, { submit });
+    await act(async () => fireEvent.click(getButtonByText(slot, "SQLite")));
+    expect(getButtonByText(slot, "SQLite").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(getButtonByText(slot, "Submit answer").disabled).toBe(false);
+    await act(async () => fireEvent.click(getButtonByText(slot, "SQLite")));
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not submit while images wait for words", () => {
+    const submit = vi.fn(async (_value: InteractionResponse) => {});
+    const slot = render(twoSingles, {
+      submit,
+      attachments: {
+        itemsFor: (id) => (id === "a" ? [{ key: "k", name: "shot.png" }] : []),
+        busy: false,
+        error: null,
+        onAdd: () => {},
+        onRemove: () => {},
+      },
+    });
+    fireEvent.click(getButtonByText(slot, "Other…"));
+    fireEvent.click(getButtonByText(slot, "Next"));
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(submit).not.toHaveBeenCalled();
+  });
+});
+
 describe("references in a question", () => {
   function renderWithReferences(onOpenLocalFileLink: () => boolean) {
     const submit = vi.fn(async (_value: InteractionResponse) => {});
@@ -360,7 +477,12 @@ describe("answering a single-select question", () => {
 
   it("does not intercept modified Enter other than the submit shortcut", () => {
     const submit = vi.fn(async () => undefined);
-    render(singleSelect, { submit });
+    render(
+      {
+        questions: [{ ...singleSelect.questions[0]!, multiSelect: true }],
+      },
+      { submit },
+    );
     fireEvent.keyDown(document.body, { key: "2" });
     for (const modifier of ["shiftKey", "metaKey", "altKey", "isComposing"]) {
       fireEvent.keyDown(document.activeElement!, {
@@ -448,16 +570,31 @@ describe("answering a single-select question", () => {
     );
     const slot = render(singleSelect, { submit });
 
-    fireEvent.click(getButtonByText(slot, "Postgres"));
     fireEvent.click(getButtonByText(slot, "Other…"));
     const textarea = slot.getByLabelText("Database answer");
     fireEvent.change(textarea, { target: { value: "DuckDB" } });
+    expect(submit).not.toHaveBeenCalled();
     fireEvent.click(getButtonByText(slot, "Submit answer"));
 
     expect(submit).toHaveBeenCalledTimes(1);
     expect(submit.mock.calls[0]?.[0]).toEqual({
       answers: { q0: { selected: [], freeText: "DuckDB" } },
     } satisfies InteractionResponse);
+  });
+
+  it("drops typed 'Other' text when a real option is clicked afterwards", () => {
+    const submit = vi.fn<(value: InteractionResponse) => Promise<void>>(
+      async () => undefined,
+    );
+    const slot = render(singleSelect, { submit });
+    fireEvent.click(getButtonByText(slot, "Other…"));
+    fireEvent.change(slot.getByLabelText("Database answer"), {
+      target: { value: "DuckDB" },
+    });
+    fireEvent.click(getButtonByText(slot, "Postgres"));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      answers: { q0: { selected: ["q0o0"] } },
+    });
   });
 
   it("ignores number keys typed into the free-text box", () => {
@@ -565,11 +702,12 @@ describe("multi-select and multi-question flows", () => {
           throw new Error("offline");
         });
         const slot = render(singleSelect, { draftKey, [action]: handler });
-        fireEvent.click(getButtonByText(slot, "SQLite"));
-        const buttonLabel = action === "submit" ? "Submit answer" : "Cancel";
-        await act(async () =>
-          fireEvent.click(getButtonByText(slot, buttonLabel)),
-        );
+        await act(async () => {
+          fireEvent.click(getButtonByText(slot, "SQLite"));
+          if (action === "cancel") {
+            fireEvent.click(getButtonByText(slot, "Cancel"));
+          }
+        });
         slot.unmount();
         let finish: () => void = () => {};
         handler.mockImplementation(
@@ -582,7 +720,9 @@ describe("multi-select and multi-question flows", () => {
         expect(
           getButtonByText(restored, "SQLite").getAttribute("aria-pressed"),
         ).toBe("true");
-        fireEvent.click(getButtonByText(restored, buttonLabel));
+        fireEvent.click(
+          getButtonByText(restored, action === "submit" ? "SQLite" : "Cancel"),
+        );
         expect(window.localStorage.getItem(storageKey)).not.toBeNull();
         restored.unmount();
         await act(async () => finish());
@@ -604,15 +744,22 @@ describe("multi-select and multi-question flows", () => {
     async (action) => {
       const draftKey = `thr_draft:pint_settled_${action}`;
       const storageKey = `bb.question-draft.v1:${draftKey}`;
+      const multiChoice: InteractionPayload = {
+        questions: [{ ...singleSelect.questions[0]!, multiSelect: true }],
+      };
       try {
-        const slot = render(singleSelect, {
+        const slot = render(multiChoice, {
           draftKey,
           [action]: async () => {},
         });
         fireEvent.click(getButtonByText(slot, "SQLite"));
-        const buttonLabel = action === "submit" ? "Submit answer" : "Cancel";
         await act(async () =>
-          fireEvent.click(getButtonByText(slot, buttonLabel)),
+          fireEvent.click(
+            getButtonByText(
+              slot,
+              action === "submit" ? "Submit answer" : "Cancel",
+            ),
+          ),
         );
         expect(window.localStorage.getItem(storageKey)).toBeNull();
         expect(
@@ -669,7 +816,8 @@ describe("multi-select and multi-question flows", () => {
     expect(getButtonByText(slot, "Submit answer").disabled).toBe(true);
     fireEvent.click(getButtonByText(slot, "Back"));
     fireEvent.click(getButtonByText(slot, "SQLite"));
-    fireEvent.click(getButtonByText(slot, "Next"));
+    expect(slot.getByText("2 of 2")).toBeTruthy();
+    expect(submit).not.toHaveBeenCalled();
     fireEvent.click(getButtonByText(slot, "Submit answer"));
 
     expect(submit).toHaveBeenCalledExactlyOnceWith({

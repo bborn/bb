@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   createInitialFormState,
   type Question,
@@ -76,7 +82,12 @@ export function useQuestionFormDraft(
     () => ({ formState: createInitialFormState(questions), currentIndex: 0 }),
     [questions],
   );
-  const [localDraft, setLocalDraft] = useState(initialDraft);
+  const [localDraft, setLocalDraftState] = useState(initialDraft);
+  const localDraftRef = useRef(localDraft);
+  const setLocalDraft = (draft: QuestionDraft) => {
+    localDraftRef.current = draft;
+    setLocalDraftState(draft);
+  };
   const [retainedDraft, setRetainedDraft] = useState<QuestionDraft | null>(
     null,
   );
@@ -131,11 +142,11 @@ export function useQuestionFormDraft(
   return {
     ...draft,
     setFormState: (update: (state: QuestionFormState) => QuestionFormState) => {
-      const current = storageKey ? getSnapshot() : localDraft;
+      const current = storageKey ? getSnapshot() : localDraftRef.current;
       writeDraft({ ...current, formState: update(current.formState) });
     },
     setCurrentIndex: (update: number | ((index: number) => number)) => {
-      const current = storageKey ? getSnapshot() : localDraft;
+      const current = storageKey ? getSnapshot() : localDraftRef.current;
       writeDraft({
         ...current,
         currentIndex:
