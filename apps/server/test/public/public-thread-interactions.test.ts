@@ -1,4 +1,5 @@
 import { createQueuedThreadMessage, listQueuedThreadMessages } from "@bb/db";
+import { listEvents } from "@bb/db/testing";
 import {
   turnScope,
   USER_QUESTION_MAX_FREE_TEXT_LENGTH,
@@ -25,6 +26,7 @@ import {
   createDenyResolution,
   createFileChangeApprovalPayload,
   createPermissionGrantApprovalPayload,
+  createUserAnswerResolution,
   createUserQuestionPayload,
 } from "../helpers/pending-interactions.js";
 import {
@@ -37,7 +39,7 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
 
@@ -251,6 +253,233 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
 describe("public thread interaction routes", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("resolvedBy", () => {
+    function registerUserQuestion(
+      harness: TestAppHarness,
+      threadId: string,
+      requestId: string,
+    ) {
+      const registered = registerPendingInteraction(
+        harness.deps,
+        harness.deps.pendingInteractions,
+        {
+          threadId,
+          turnId: `turn-${requestId}`,
+          providerId: "codex",
+          providerThreadId: "provider-thread-resolved-by",
+          providerRequestId: requestId,
+          payload: createUserQuestionPayload(),
+        },
+      );
+      if (registered.outcome === "rejected") {
+        throw new Error(`Expected registration: ${registered.reason}`);
+      }
+      return registered.interaction;
+    }
+
+    function resolveWith(
+      harness: TestAppHarness,
+      threadId: string,
+      interactionId: string,
+      headers: Record<string, string>,
+    ) {
+      return harness.app.request(
+        `/api/v1/threads/${threadId}/interactions/${interactionId}/resolve`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify(createUserAnswerResolution()),
+        },
+      );
+    }
+
+    it("records a verified agent caller and keeps the first resolver on a repeat", async () => {
+      await withTestHarness(async (harness) => {
+        const { project, environment, thread } = seedThreadFixture(harness, {
+          session: { id: "host-resolved-by-agent" },
+        });
+        const agent = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const interaction = registerUserQuestion(
+          harness,
+          thread.id,
+          "request-resolved-by-agent",
+        );
+
+        const fromAgent = await resolveWith(
+          harness,
+          thread.id,
+          interaction.id,
+          {
+            "x-bb-cli": "1",
+            "x-bb-caller-thread": agent.id,
+            "x-bb-caller-thread-token": harness.deps.threadTokens.issue(
+              agent.id,
+            ),
+          },
+        );
+        expect(fromAgent.status).toBe(200);
+        const expectedResolvedBy = {
+          source: "agent",
+          surface: null,
+          threadId: agent.id,
+          pluginId: null,
+          access: "in-process",
+          credentialId: null,
+          deviceBound: false,
+        };
+        await expect(readJson(fromAgent)).resolves.toMatchObject({
+          status: "resolving",
+          resolvedBy: expectedResolvedBy,
+        });
+
+        const repeatFromApp = await resolveWith(
+          harness,
+          thread.id,
+          interaction.id,
+          { "x-bb-app-surface": "desktop" },
+        );
+        expect(repeatFromApp.status).toBe(200);
+        await expect(readJson(repeatFromApp)).resolves.toMatchObject({
+          resolvedBy: expectedResolvedBy,
+        });
+
+        const shown = await harness.app.request(
+          `/api/v1/threads/${thread.id}/interactions/${interaction.id}`,
+        );
+        await expect(readJson(shown)).resolves.toMatchObject({
+          resolvedBy: expectedResolvedBy,
+        });
+
+        const queuedResolve = await waitForQueuedCommand(
+          harness,
+          ({ command }) =>
+            command.type === "interactive.resolve" &&
+            command.interactionId === interaction.id,
+        );
+        const result = await reportQueuedCommandSuccess(
+          harness,
+          queuedResolve,
+          {},
+        );
+        expect(result.status).toBe(200);
+        const resolved = harness.deps.pendingInteractions.getThreadInteraction({
+          threadId: thread.id,
+          interactionId: interaction.id,
+        });
+        expect(resolved).toMatchObject({
+          status: "resolved",
+          resolvedBy: expectedResolvedBy,
+        });
+
+        const lifecycles = listEvents(harness.deps.db, { threadId: thread.id })
+          .filter((row) => row.type === "system/interaction/lifecycle")
+          .map(
+            (row) =>
+              (JSON.parse(row.data) as { interaction: Record<string, unknown> })
+                .interaction,
+          );
+        expect(lifecycles.map((record) => record.status)).toEqual([
+          "pending",
+          "resolving",
+          "resolved",
+        ]);
+        expect(lifecycles[0]).toMatchObject({ resolvedBy: null });
+        expect(lifecycles[1]).toMatchObject({
+          resolvedBy: expectedResolvedBy,
+        });
+        expect(lifecycles[2]).toMatchObject({
+          resolvedBy: expectedResolvedBy,
+        });
+      });
+    });
+
+    it("records an unverified CLI caller as cli with the claimed thread", async () => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedThreadFixture(harness, {
+          session: { id: "host-resolved-by-cli" },
+        });
+        const interaction = registerUserQuestion(
+          harness,
+          thread.id,
+          "request-resolved-by-cli",
+        );
+        const response = await resolveWith(harness, thread.id, interaction.id, {
+          "x-bb-cli": "1",
+          "x-bb-caller-thread": "thr_claimed",
+          "x-bb-caller-thread-token": "forged",
+          "x-bb-app-surface": "desktop",
+        });
+        expect(response.status).toBe(200);
+        await expect(readJson(response)).resolves.toMatchObject({
+          resolvedBy: {
+            source: "cli",
+            surface: null,
+            threadId: "thr_claimed",
+            access: "in-process",
+          },
+        });
+      });
+    });
+
+    it("records an app surface caller as app and lists it", async () => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedThreadFixture(harness, {
+          session: { id: "host-resolved-by-app" },
+        });
+        const interaction = registerUserQuestion(
+          harness,
+          thread.id,
+          "request-resolved-by-app",
+        );
+        const response = await resolveWith(harness, thread.id, interaction.id, {
+          "x-bb-app-surface": "web",
+        });
+        expect(response.status).toBe(200);
+        const expectedResolvedBy = {
+          source: "app",
+          surface: "web",
+          threadId: null,
+          pluginId: null,
+          access: "in-process",
+          credentialId: null,
+          deviceBound: false,
+        };
+        await expect(readJson(response)).resolves.toMatchObject({
+          resolvedBy: expectedResolvedBy,
+        });
+        const listed = await harness.app.request(
+          `/api/v1/threads/${thread.id}/interactions`,
+        );
+        await expect(readJson(listed)).resolves.toMatchObject([
+          { id: interaction.id, resolvedBy: expectedResolvedBy },
+        ]);
+      });
+    });
+
+    it("leaves resolvedBy null on an unresolved interaction", async () => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedThreadFixture(harness, {
+          session: { id: "host-resolved-by-pending" },
+        });
+        const interaction = registerUserQuestion(
+          harness,
+          thread.id,
+          "request-resolved-by-pending",
+        );
+        const shown = await harness.app.request(
+          `/api/v1/threads/${thread.id}/interactions/${interaction.id}`,
+        );
+        await expect(readJson(shown)).resolves.toMatchObject({
+          status: "pending",
+          resolvedBy: null,
+        });
+      });
+    });
   });
 
   it("lists, gets, and resolves thread-owned interactions", async () => {
@@ -1349,6 +1578,7 @@ describe("public thread interaction routes", () => {
       }
 
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: registered.interaction.id,
         resolution: createAllowOnceResolution(),
@@ -1431,6 +1661,7 @@ describe("public thread interaction routes", () => {
       }
 
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: registered.interaction.id,
         resolution: createDenyResolution(),

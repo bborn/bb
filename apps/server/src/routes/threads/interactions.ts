@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { requirePublicThread } from "../../services/lib/entity-lookup.js";
+import { requestInteractionResolver } from "../../request-context.js";
 
 const pendingInteractionIdSchema = z
   .string()
@@ -64,6 +65,7 @@ export function registerThreadInteractionRoutes(
           context.req.param("interactionId"),
         ),
         resolution: payload,
+        resolvedBy: requestInteractionResolver(context),
       }),
     );
   });
@@ -87,6 +89,7 @@ export function registerThreadInteractionRoutes(
           context.req.param("interactionId"),
         ),
         value: payload.value,
+        resolvedBy: requestInteractionResolver(context),
       }),
     );
   });

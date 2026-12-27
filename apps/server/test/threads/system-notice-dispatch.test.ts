@@ -713,6 +713,7 @@ describe("notices to a parent mid-turn", () => {
       ]);
 
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: parent.id,
         interactionId: registered.interaction.id,
         resolution: createUserAnswerResolution(),

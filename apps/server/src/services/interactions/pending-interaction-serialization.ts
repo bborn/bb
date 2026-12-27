@@ -1,4 +1,9 @@
-import { pendingInteractionSchema, type PendingInteraction } from "@bb/domain";
+import {
+  pendingInteractionResolvedBySchema,
+  pendingInteractionSchema,
+  type PendingInteraction,
+  type PendingInteractionResolvedBy,
+} from "@bb/domain";
 import type { PendingInteractionRow } from "@bb/db";
 import { ApiError } from "../../errors.js";
 
@@ -29,6 +34,20 @@ function parseStoredPendingInteractionJson(
     return JSON.parse(value);
   } catch {
     throw new PendingInteractionSerializationError(row.id, field);
+  }
+}
+
+function parseStoredResolvedBy(
+  row: PendingInteractionRow,
+): PendingInteractionResolvedBy | null {
+  if (row.resolvedBy === null) return null;
+  try {
+    const parsed = pendingInteractionResolvedBySchema.safeParse(
+      JSON.parse(row.resolvedBy),
+    );
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }
 
@@ -73,6 +92,7 @@ export function toPendingInteraction(
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
       resolvedAt: row.resolvedAt,
+      resolvedBy: parseStoredResolvedBy(row),
     });
   } catch {
     throw new PendingInteractionSerializationError(row.id, "payload");

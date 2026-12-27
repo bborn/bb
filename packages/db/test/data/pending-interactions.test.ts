@@ -303,6 +303,7 @@ describe("pending interactions", () => {
     setPendingInteractionResolving(db, {
       id: providerInteraction(providerResolving).id,
       resolution: "{}",
+      resolvedBy: null,
     });
     const providerResolved = newThread(environment.id);
     setPendingInteractionResolved(db, {
@@ -313,6 +314,7 @@ describe("pending interactions", () => {
     setPendingInteractionResolving(db, {
       id: pluginInteraction(pluginResolving).id,
       resolution: "{}",
+      resolvedBy: null,
     });
     const archivedPending = newThread(environment.id);
     pluginInteraction(archivedPending);

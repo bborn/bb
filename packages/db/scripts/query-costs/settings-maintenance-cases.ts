@@ -876,6 +876,7 @@ const INTERACTION_CASES: readonly Case[] = [
       setPendingInteractionResolving(db, {
         id: seed.pendingProviderInteractionId,
         resolution: JSON.stringify({ decision: "approve" }),
+        resolvedBy: null,
       }),
   },
   {

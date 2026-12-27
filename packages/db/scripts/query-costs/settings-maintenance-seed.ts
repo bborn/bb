@@ -575,6 +575,7 @@ function seedPendingInteractions(
         setPendingInteractionResolving(tx, {
           id: row.id,
           resolution: JSON.stringify({ reviewer: "alice" }),
+          resolvedBy: null,
         });
       }
     }
