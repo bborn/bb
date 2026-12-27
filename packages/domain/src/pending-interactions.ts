@@ -1,3 +1,4 @@
+import { accessCredentialKindSchema } from "./access.js";
 import { z } from "zod";
 import { jsonValueSchema } from "./json-value.js";
 import {
@@ -624,6 +625,8 @@ export const pendingInteractionResolvedBySchema = z.object({
     "anonymous",
   ]),
   credentialId: z.string().nullable(),
+  credentialKind: accessCredentialKindSchema.nullable(),
+  deviceCredentialId: z.string().nullable(),
   deviceBound: z.boolean(),
 });
 export type PendingInteractionResolvedBy = z.infer<

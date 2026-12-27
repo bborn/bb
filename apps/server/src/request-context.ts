@@ -95,6 +95,15 @@ export function requestInteractionResolver(
           ? "machine"
           : access.kind,
     credentialId: credential?.id ?? null,
+    credentialKind: credential?.kind ?? null,
+    deviceCredentialId:
+      credential === null
+        ? null
+        : credential.kind === "device"
+          ? credential.id
+          : credential.kind === "device-browser"
+            ? credential.parentId
+            : null,
     deviceBound: credential !== null && credential.dpopJkt !== null,
   };
 }

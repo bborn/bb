@@ -330,6 +330,8 @@ describe("public thread interaction routes", () => {
           pluginId: null,
           access: "in-process",
           credentialId: null,
+          credentialKind: null,
+          deviceCredentialId: null,
           deviceBound: false,
         };
         await expect(readJson(fromAgent)).resolves.toMatchObject({
@@ -447,6 +449,8 @@ describe("public thread interaction routes", () => {
           pluginId: null,
           access: "in-process",
           credentialId: null,
+          credentialKind: null,
+          deviceCredentialId: null,
           deviceBound: false,
         };
         await expect(readJson(response)).resolves.toMatchObject({
