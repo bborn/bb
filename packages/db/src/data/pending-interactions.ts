@@ -334,6 +334,7 @@ export function setPendingInteractionInterrupted(
     resolution: null,
     status: "interrupted",
     statusReason: args.statusReason,
+    resolvedBy: null,
   });
 }
 
@@ -383,6 +384,7 @@ function interruptPendingInteractionsBatched(
         .set({
           status: "interrupted",
           statusReason: args.statusReason,
+          resolvedBy: null,
           resolvedAt: now,
           updatedAt: now,
         })
@@ -425,6 +427,7 @@ export function interruptPendingInteractionsForPlugin(
     .set({
       status: "interrupted",
       statusReason: args.statusReason,
+      resolvedBy: null,
       resolvedAt: now,
       updatedAt: now,
     })

@@ -11,6 +11,8 @@ import {
   interruptPendingInteractionsForThreads,
   listHostThreadIdsWithInterruptiblePendingInteractions,
   listPendingInteractionsByThread,
+  interruptPendingInteractionsForPlugin,
+  setPendingInteractionInterrupted,
   setPendingInteractionResolved,
   setPendingInteractionResolving,
 } from "../../src/data/pending-interactions.js";
@@ -174,6 +176,64 @@ describe("pending interactions", () => {
     expect(resolved).toMatchObject({
       id: older.id,
       status: "resolved",
+    });
+  });
+
+  it("forgets who answered when an answer is interrupted before it lands", () => {
+    const { db, thread, siblingThread } = setup();
+    const resolvedBy = JSON.stringify({ source: "app" });
+    const answered = (threadId: string, requestId: string) => {
+      const row = createPendingInteraction(db, {
+        threadId,
+        turnId: `turn-${requestId}`,
+        providerId: "codex",
+        providerThreadId: "provider-thread-1",
+        providerRequestId: requestId,
+        payload: commandApprovalPayload("git push", `item-${requestId}`),
+      });
+      expect(
+        setPendingInteractionResolving(db, {
+          id: row.id,
+          resolution: JSON.stringify({ decision: "deny" }),
+          resolvedBy,
+        }),
+      ).toMatchObject({ status: "resolving", resolvedBy });
+      return row;
+    };
+
+    const failed = answered(thread.id, "request-failed");
+    expect(
+      setPendingInteractionInterrupted(db, {
+        id: failed.id,
+        statusReason: "daemon command failed",
+      }),
+    ).toMatchObject({
+      status: "interrupted",
+      resolution: null,
+      resolvedBy: null,
+    });
+
+    const plugin = createPendingInteraction(db, {
+      threadId: siblingThread.id,
+      originKind: "plugin",
+      pluginId: "secrets",
+      rendererId: "secret-request",
+      turnId: null,
+      payload: JSON.stringify({ kind: "plugin", title: "Add secrets" }),
+    });
+    setPendingInteractionResolving(db, {
+      id: plugin.id,
+      resolution: JSON.stringify({ kind: "plugin_submitted" }),
+      resolvedBy,
+    });
+    const [disposed] = interruptPendingInteractionsForPlugin(db, {
+      pluginId: "secrets",
+      statusReason: "plugin-disposed",
+    });
+    expect(disposed).toMatchObject({
+      id: plugin.id,
+      status: "interrupted",
+      resolvedBy: null,
     });
   });
 
