@@ -11,7 +11,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import type { ExperimentalComposerVoice } from "@get-bb/plugin-sdk/app";
+import type { ComposerVoice } from "@get-bb/plugin/experimental-ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHoldToTalk } from "./hold-to-talk";
 
@@ -30,7 +30,7 @@ function createHandlers() {
 }
 
 interface HarnessProps {
-  voiceState: ExperimentalComposerVoice["state"];
+  voiceState: ComposerVoice["state"];
   isPointerCoarse?: boolean;
   handlers: ReturnType<typeof createHandlers>;
 }
@@ -40,7 +40,7 @@ function Harness({
   isPointerCoarse = true,
   handlers,
 }: HarnessProps) {
-  const voice: ExperimentalComposerVoice = {
+  const voice: ComposerVoice = {
     state: voiceState,
     delivery: "insert",
     microphoneWarning: null,

@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { ExperimentalComposerVoice } from "@get-bb/plugin-sdk/app";
+import type { ComposerVoice } from "@get-bb/plugin/experimental-ui";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ type HoldZone = "compose" | "send" | "cancel";
 type HoldPhase = "none" | "tracking" | "held";
 
 interface HoldToTalkOptions {
-  voice: ExperimentalComposerVoice | undefined;
+  voice: ComposerVoice | undefined;
   isPointerCoarse: boolean;
   canStartVoiceInput: boolean;
   startVoiceInput: () => void;

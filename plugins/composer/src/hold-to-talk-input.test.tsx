@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import type { ExperimentalComposerVoice } from "@get-bb/plugin-sdk/app";
+import type { ComposerVoice } from "@get-bb/plugin/experimental-ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHoldToTalk } from "./hold-to-talk";
 
@@ -26,12 +26,12 @@ function Harness({
   text = "",
   isPointerCoarse = true,
 }: {
-  voiceState: ExperimentalComposerVoice["state"];
+  voiceState: ComposerVoice["state"];
   handlers: ReturnType<typeof createHandlers>;
   text?: string;
   isPointerCoarse?: boolean;
 }) {
-  const voice: ExperimentalComposerVoice = {
+  const voice: ComposerVoice = {
     state: voiceState,
     delivery: "insert",
     microphoneWarning: null,
