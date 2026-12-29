@@ -11,6 +11,11 @@ import {
   startTestServer,
   type RunningTestServer,
 } from "../helpers/test-app.js";
+import {
+  createUserAnswerResolution,
+  createUserQuestionPayload,
+} from "../helpers/pending-interactions.js";
+import { seedThreadFixture, seedTurnStarted } from "../helpers/seed.js";
 
 let server: RunningTestServer | undefined;
 
@@ -313,5 +318,148 @@ describe("device-bound tokens", () => {
         })
       ).status,
     ).toBe(401);
+  });
+});
+
+describe("who resolved a pending interaction", () => {
+  function registerQuestion(running: RunningTestServer, requestId: string) {
+    const { thread } = seedThreadFixture(running, {
+      session: { id: `host-${requestId}` },
+    });
+    seedTurnStarted(running.deps, {
+      threadId: thread.id,
+      turnId: `turn-${requestId}`,
+      providerThreadId: `provider-${requestId}`,
+    });
+    const registered =
+      running.deps.pendingInteractions.registerPendingInteraction({
+        interaction: {
+          threadId: thread.id,
+          turnId: `turn-${requestId}`,
+          providerId: "codex",
+          providerThreadId: `provider-${requestId}`,
+          providerRequestId: requestId,
+          payload: createUserQuestionPayload(),
+        },
+      });
+    if (registered.outcome === "rejected") {
+      throw new Error(`Expected registration: ${registered.reason}`);
+    }
+    return {
+      path: `/api/v1/threads/${thread.id}/interactions/${registered.interaction.id}/resolve`,
+    };
+  }
+
+  async function resolvedByOf(response: Response) {
+    expect(response.status).toBe(200);
+    const body: { resolvedBy: Record<string, unknown> } = await response.json();
+    return body.resolvedBy;
+  }
+
+  it("names the device behind a DPoP token and behind its WebView cookie", async () => {
+    server = await startTestServer();
+    setExperiments(server.db, { serverRoutes: true });
+    setRequireSignIn(server.db, true);
+    const signer = createNodeDpopSigner(generateDpopPrivateJwk());
+    const { accessToken, credentialId } = await pairDevice(server, signer);
+
+    const viaToken = registerQuestion(server, "request-device-token");
+    const tokenUrl = `${server.baseUrl}${viaToken.path}`;
+    const fromDevice = await fetch(tokenUrl, {
+      method: "POST",
+      headers: {
+        ...LAN,
+        "content-type": "application/json",
+        "x-bb-app-surface": "web",
+        authorization: `DPoP ${accessToken}`,
+        dpop: await createDpopProof({
+          signer,
+          method: "POST",
+          url: tokenUrl,
+          accessToken,
+        }),
+      },
+      body: JSON.stringify(createUserAnswerResolution()),
+    });
+    expect(await resolvedByOf(fromDevice)).toEqual({
+      source: "app",
+      surface: "web",
+      threadId: null,
+      pluginId: null,
+      access: "credential",
+      credentialId,
+      credentialKind: "device",
+      deviceCredentialId: credentialId,
+      deviceBound: true,
+    });
+
+    const mintUrl = `${server.baseUrl}/api/v1/access/device-browser-sessions`;
+    const minted = await fetch(mintUrl, {
+      method: "POST",
+      headers: {
+        ...LAN,
+        authorization: `DPoP ${accessToken}`,
+        dpop: await createDpopProof({
+          signer,
+          method: "POST",
+          url: mintUrl,
+          accessToken,
+        }),
+      },
+    });
+    expect(minted.status).toBe(200);
+    const child: {
+      token: string;
+      cookieName: string;
+      credential: { id: string };
+    } = await minted.json();
+
+    const viaCookie = registerQuestion(server, "request-device-cookie");
+    const fromWebView = await fetch(`${server.baseUrl}${viaCookie.path}`, {
+      method: "POST",
+      headers: {
+        ...LAN,
+        "content-type": "application/json",
+        "x-bb-app-surface": "web",
+        cookie: `${child.cookieName}=${child.token}`,
+      },
+      body: JSON.stringify(createUserAnswerResolution()),
+    });
+    const cookieResolvedBy = await resolvedByOf(fromWebView);
+    expect(cookieResolvedBy).toMatchObject({
+      source: "app",
+      access: "credential",
+      credentialKind: "device-browser",
+      deviceCredentialId: credentialId,
+      deviceBound: false,
+    });
+    expect(cookieResolvedBy.credentialId).not.toBe(credentialId);
+    expect(cookieResolvedBy.credentialId).toBe(child.credential.id);
+  });
+
+  it("names no credential or device for open access", async () => {
+    server = await startTestServer();
+    setRequireSignIn(server.db, false);
+    const question = registerQuestion(server, "request-open");
+    const response = await fetch(`${server.baseUrl}${question.path}`, {
+      method: "POST",
+      headers: {
+        ...LAN,
+        "content-type": "application/json",
+        "x-bb-app-surface": "desktop",
+      },
+      body: JSON.stringify(createUserAnswerResolution()),
+    });
+    expect(await resolvedByOf(response)).toEqual({
+      source: "app",
+      surface: "desktop",
+      threadId: null,
+      pluginId: null,
+      access: "open",
+      credentialId: null,
+      credentialKind: null,
+      deviceCredentialId: null,
+      deviceBound: false,
+    });
   });
 });

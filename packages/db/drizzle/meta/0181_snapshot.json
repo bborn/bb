@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b222d35f-9f06-40c6-832d-35c3a98b0313",
+  "id": "02cd1fd5-0f65-4a69-92df-fd38535877b9",
   "prevId": "3a9880af-1305-4c74-840d-3a3bb3021380",
   "tables": {
     "access_credentials": {
@@ -2338,6 +2338,13 @@
         "resolved_at": {
           "name": "resolved_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "resolved_by": {
+          "name": "resolved_by",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -5566,223 +5573,6 @@
         "thread_tabs_thread_id_threads_id_fk": {
           "name": "thread_tabs_thread_id_threads_id_fk",
           "tableFrom": "thread_tabs",
-          "tableTo": "threads",
-          "columnsFrom": [
-            "thread_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "thread_timeline_rows": {
-      "name": "thread_timeline_rows",
-      "columns": {
-        "thread_id": {
-          "name": "thread_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "parent_path": {
-          "name": "parent_path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_seq_start": {
-          "name": "source_seq_start",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_seq_end": {
-          "name": "source_seq_end",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "starts_segment": {
-          "name": "starts_segment",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "child_count": {
-          "name": "child_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "shows_children": {
-          "name": "shows_children",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "message_seq": {
-          "name": "message_seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "delegation_item_id": {
-          "name": "delegation_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "output_sequence": {
-          "name": "output_sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "output_retention_json": {
-          "name": "output_retention_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "data": {
-          "name": "data",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "thread_timeline_rows_root_sequence_idx": {
-          "name": "thread_timeline_rows_root_sequence_idx",
-          "columns": [
-            "thread_id",
-            "source_seq_start",
-            "source_seq_end",
-            "starts_segment"
-          ],
-          "isUnique": false,
-          "where": "\"thread_timeline_rows\".\"parent_path\" = ''"
-        },
-        "thread_timeline_rows_message_idx": {
-          "name": "thread_timeline_rows_message_idx",
-          "columns": [
-            "thread_id",
-            "message_seq",
-            "parent_path",
-            "position"
-          ],
-          "isUnique": false,
-          "where": "\"thread_timeline_rows\".\"message_seq\" IS NOT NULL"
-        },
-        "thread_timeline_rows_delegation_idx": {
-          "name": "thread_timeline_rows_delegation_idx",
-          "columns": [
-            "thread_id",
-            "delegation_item_id"
-          ],
-          "isUnique": false,
-          "where": "\"thread_timeline_rows\".\"delegation_item_id\" IS NOT NULL"
-        }
-      },
-      "foreignKeys": {
-        "thread_timeline_rows_thread_id_thread_timelines_thread_id_fk": {
-          "name": "thread_timeline_rows_thread_id_thread_timelines_thread_id_fk",
-          "tableFrom": "thread_timeline_rows",
-          "tableTo": "thread_timelines",
-          "columnsFrom": [
-            "thread_id"
-          ],
-          "columnsTo": [
-            "thread_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "thread_timeline_rows_thread_id_parent_path_position_pk": {
-          "columns": [
-            "thread_id",
-            "parent_path",
-            "position"
-          ],
-          "name": "thread_timeline_rows_thread_id_parent_path_position_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "thread_timelines": {
-      "name": "thread_timelines",
-      "columns": {
-        "thread_id": {
-          "name": "thread_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "projection_key": {
-          "name": "projection_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "max_sequence": {
-          "name": "max_sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "live_status_json": {
-          "name": "live_status_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "thread_timelines_unfinished_idx": {
-          "name": "thread_timelines_unfinished_idx",
-          "columns": [
-            "thread_id"
-          ],
-          "isUnique": false,
-          "where": "\"thread_timelines\".\"max_sequence\" IS NULL"
-        }
-      },
-      "foreignKeys": {
-        "thread_timelines_thread_id_threads_id_fk": {
-          "name": "thread_timelines_thread_id_threads_id_fk",
-          "tableFrom": "thread_timelines",
           "tableTo": "threads",
           "columnsFrom": [
             "thread_id"

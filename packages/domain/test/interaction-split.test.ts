@@ -197,6 +197,7 @@ describe("interaction lifecycle record", () => {
       id: "pint_1",
       status: "resolved",
       statusReason: null,
+      resolvedBy: null,
       origin: {
         kind: "provider",
         providerId: "codex",
@@ -234,6 +235,7 @@ describe("interaction lifecycle record", () => {
       id: "pint_2",
       status: "pending",
       statusReason: null,
+      resolvedBy: null,
       origin: {
         kind: "plugin",
         pluginId: "secrets",
@@ -297,6 +299,7 @@ describe("plugin-defined request on the wire", () => {
       id: "pint_3",
       status: "resolved",
       statusReason: null,
+      resolvedBy: null,
       origin: {
         kind: "provider",
         providerId: "acp-grok",

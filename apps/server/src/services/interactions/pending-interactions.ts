@@ -36,6 +36,7 @@ import {
   type ThreadEventItemPresentation,
   type PendingInteractionCreate,
   type PendingInteractionResolution,
+  type PendingInteractionResolvedBy,
   type Thread,
   type ThreadChangeMetadata,
 } from "@bb/domain";
@@ -112,12 +113,20 @@ interface RegisterPendingInteractionArgs {
 interface ResolvePendingInteractionArgs {
   interactionId: string;
   resolution: PendingInteractionResolution;
+  resolvedBy: PendingInteractionResolvedBy | null;
   threadId: string;
 }
 
 interface QueueInteractionResolutionCommandArgs {
   interaction: PendingInteraction;
   resolution: PendingInteractionResolution;
+  resolvedBy: PendingInteractionResolvedBy | null;
+}
+
+function serializeResolvedBy(
+  resolvedBy: PendingInteractionResolvedBy | null,
+): string | null {
+  return resolvedBy === null ? null : JSON.stringify(resolvedBy);
 }
 
 interface CompleteResolvingInteractionArgs {
@@ -672,6 +681,7 @@ export class PendingInteractionLifecycle {
 
   async respondToInteraction(args: {
     interactionId: string;
+    resolvedBy: PendingInteractionResolvedBy | null;
     threadId: string;
     value: JsonValue;
   }): Promise<PendingInteraction> {
@@ -681,6 +691,7 @@ export class PendingInteractionLifecycle {
         interactionId: args.interactionId,
         threadId: args.threadId,
         resolution: { kind: "request_answer", value: args.value },
+        resolvedBy: args.resolvedBy,
       });
     }
     return this.respondToPluginInteraction(args);
@@ -688,6 +699,7 @@ export class PendingInteractionLifecycle {
 
   async respondToPluginInteraction(args: {
     interactionId: string;
+    resolvedBy: PendingInteractionResolvedBy | null;
     threadId: string;
     value: JsonValue;
   }): Promise<PendingInteraction> {
@@ -728,6 +740,7 @@ export class PendingInteractionLifecycle {
         kind: "plugin_submitted",
         ...(description === undefined ? {} : { description }),
       }),
+      resolvedBy: serializeResolvedBy(args.resolvedBy),
     });
     if (!updated)
       throw buildResolveConflictError(this.requireInteraction(current.id));
@@ -831,6 +844,7 @@ export class PendingInteractionLifecycle {
     const updated = this.queueInteractionResolutionCommand({
       interaction: current,
       resolution: args.resolution,
+      resolvedBy: args.resolvedBy,
     });
     if (!updated) {
       const latest = this.getThreadInteraction({
@@ -1053,6 +1067,7 @@ export class PendingInteractionLifecycle {
       setPendingInteractionResolving(tx, {
         id: args.interaction.id,
         resolution: resolutionJson,
+        resolvedBy: serializeResolvedBy(args.resolvedBy),
       }),
     );
 
@@ -1076,6 +1091,7 @@ export class PendingInteractionLifecycle {
       setPendingInteractionResolving(tx, {
         id: args.interaction.id,
         resolution: JSON.stringify(args.resolution),
+        resolvedBy: serializeResolvedBy(args.resolvedBy),
       }),
     );
     if (!updated) {

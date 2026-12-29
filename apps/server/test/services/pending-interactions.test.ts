@@ -198,6 +198,7 @@ describe("pending interaction lifecycle", () => {
       expect(interaction?.payload.kind).toBe("plugin");
 
       await harness.deps.pendingInteractions.respondToPluginInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: interaction!.id,
         value: { values: { API_KEY: "sentinel-secret-value" } },
@@ -236,6 +237,7 @@ describe("pending interaction lifecycle", () => {
 
       await expect(
         harness.deps.pendingInteractions.respondToPluginInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: interaction!.id,
           value: { values: { API_KEY: "sentinel-secret-value" } },
@@ -283,6 +285,7 @@ describe("pending interaction lifecycle", () => {
 
       const resolved =
         await harness.deps.pendingInteractions.respondToPluginInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: interaction!.id,
           value: { values: { API_KEY: "sentinel-secret-value" } },
@@ -352,10 +355,12 @@ describe("pending interaction lifecycle", () => {
         interactionId: interaction!.id,
         value: "first",
       };
-      const first =
-        harness.deps.pendingInteractions.respondToPluginInteraction(args);
+      const first = harness.deps.pendingInteractions.respondToPluginInteraction(
+        { ...args, resolvedBy: null },
+      );
       const second =
         harness.deps.pendingInteractions.respondToPluginInteraction({
+          resolvedBy: null,
           ...args,
           value: "second",
         });
@@ -401,6 +406,7 @@ describe("pending interaction lifecycle", () => {
         );
       const resolved =
         await harness.deps.pendingInteractions.respondToPluginInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: interaction!.id,
           value: { values: {} },
@@ -680,6 +686,7 @@ describe("pending interaction lifecycle", () => {
       });
       const resolving =
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: answerResolution,
@@ -763,6 +770,7 @@ describe("pending interaction lifecycle", () => {
       });
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createUserAnswerResolution(),
@@ -814,6 +822,7 @@ describe("pending interaction lifecycle", () => {
       }
 
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: created.interaction.id,
         resolution: createAllowOnceResolution(),
@@ -1023,6 +1032,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session, thread } = seedQuestion(harness);
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: interaction.id,
           resolution: createUserAnswerResolution(),
@@ -1069,6 +1079,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session } = seedQuestion(harness);
         setPendingInteractionResolving(harness.db, {
+          resolvedBy: null,
           id: interaction.id,
           resolution: JSON.stringify(createUserAnswerResolution()),
         });
@@ -1091,6 +1102,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session, thread } = seedQuestion(harness);
         setPendingInteractionResolving(harness.db, {
+          resolvedBy: null,
           id: interaction.id,
           resolution: JSON.stringify(createUserAnswerResolution()),
         });
@@ -1120,6 +1132,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session, thread } = seedQuestion(harness);
         setPendingInteractionResolving(harness.db, {
+          resolvedBy: null,
           id: interaction.id,
           resolution: JSON.stringify(createUserAnswerResolution()),
         });
@@ -1176,6 +1189,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session, thread } = seedQuestion(harness);
         setPendingInteractionResolving(harness.db, {
+          resolvedBy: null,
           id: interaction.id,
           resolution: JSON.stringify(createUserAnswerResolution()),
         });
@@ -1198,6 +1212,7 @@ describe("pending interaction lifecycle", () => {
       await withTestHarness(async (harness) => {
         const { host, interaction, session, thread } = seedQuestion(harness);
         setPendingInteractionResolving(harness.db, {
+          resolvedBy: null,
           id: interaction.id,
           resolution: JSON.stringify(createUserAnswerResolution()),
         });
@@ -1390,6 +1405,7 @@ describe("pending interaction lifecycle", () => {
 
       const firstResolution =
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowOnceResolution({
@@ -1404,6 +1420,7 @@ describe("pending interaction lifecycle", () => {
 
       const retryResolution =
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowOnceResolution({
@@ -1502,6 +1519,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowForSessionResolution({
@@ -1567,6 +1585,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createDenyResolution(),
@@ -1634,6 +1653,7 @@ describe("pending interaction lifecycle", () => {
         fileSystem: null,
       });
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: grant.interaction.id,
         resolution,
@@ -1710,6 +1730,7 @@ describe("pending interaction lifecycle", () => {
       }
       const answer = createUserAnswerResolution({ freeText: "Ship it." });
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: question.interaction.id,
         resolution: answer,
@@ -1730,6 +1751,7 @@ describe("pending interaction lifecycle", () => {
           id: question.interaction.id,
           status: "pending",
           statusReason: null,
+          resolvedBy: null,
           origin: {
             kind: "provider",
             providerId: "codex",
@@ -1751,6 +1773,7 @@ describe("pending interaction lifecycle", () => {
           thread.id,
         );
       await harness.deps.pendingInteractions.respondToPluginInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: pluginInteraction!.id,
         value: { values: { API_KEY: "x" } },
@@ -1769,6 +1792,7 @@ describe("pending interaction lifecycle", () => {
           id: pluginInteraction!.id,
           status: "pending",
           statusReason: null,
+          resolvedBy: null,
           origin: {
             kind: "plugin",
             pluginId: "secrets",
@@ -1861,6 +1885,7 @@ describe("pending interaction lifecycle", () => {
 
       const resolution = createDenyResolution();
       harness.deps.pendingInteractions.resolvePendingInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: created.interaction.id,
         resolution,
@@ -2006,6 +2031,7 @@ describe("pending interaction lifecycle", () => {
       const oversized = { blob: "x".repeat(64 * 1024) };
       await expect(
         harness.deps.pendingInteractions.respondToInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           value: oversized,
@@ -2018,6 +2044,7 @@ describe("pending interaction lifecycle", () => {
       );
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: { kind: "request_answer", value: oversized },
@@ -2031,6 +2058,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createDenyResolution(),
@@ -2047,6 +2075,7 @@ describe("pending interaction lifecycle", () => {
       const answer = { kind: "request_answer", value: { TOKEN: "sentinel-x" } };
       const responding =
         await harness.deps.pendingInteractions.respondToInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           value: { TOKEN: "sentinel-x" },
@@ -2138,6 +2167,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowForSessionResolution(null),
@@ -2202,6 +2232,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowForSessionResolution({
@@ -2260,6 +2291,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowForSessionResolution(null),
@@ -2312,6 +2344,7 @@ describe("pending interaction lifecycle", () => {
 
       expect(() =>
         harness.deps.pendingInteractions.resolvePendingInteraction({
+          resolvedBy: null,
           threadId: thread.id,
           interactionId: created.interaction.id,
           resolution: createAllowForSessionResolution({
@@ -2465,6 +2498,7 @@ it("rejects a late answer when an abort callback settled the waiter but failed t
     cancel.mockRestore();
     await expect(
       harness.deps.pendingInteractions.respondToPluginInteraction({
+        resolvedBy: null,
         threadId: thread.id,
         interactionId: interaction!.id,
         value: "lost answer",

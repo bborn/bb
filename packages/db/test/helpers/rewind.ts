@@ -301,11 +301,23 @@ export function dropThreadTimelineTables(db: DbConnection): void {
   `);
 }
 
+export function rewindPendingInteractionResolvedByColumn(
+  db: DbConnection,
+): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(pending_interactions)")
+    .all();
+  if (columns.some((existing) => existing.name === "resolved_by")) {
+    db.$client.exec("ALTER TABLE pending_interactions DROP COLUMN resolved_by");
+  }
+}
+
 export function dropUsersSchema(db: DbConnection): void {
   dropThreadTimelineTables(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
+  rewindPendingInteractionResolvedByColumn(db);
   restoreThreadsBeforeUsers(db);
   rebuildWithoutUserColumn(db, "access_credentials", "user_id");
   rebuildWithoutUserColumn(db, "queued_thread_messages", "sender_user_id");

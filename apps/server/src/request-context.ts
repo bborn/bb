@@ -9,12 +9,14 @@ import {
   type RequestAppSurface,
 } from "@bb/config/app-surface";
 import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
+import type { PendingInteractionResolvedBy } from "@bb/domain";
 import type { Context } from "hono";
 import { ApiError } from "./errors.js";
 import {
   getRequestAccess,
   isAuthenticatedAccess,
   isLoopbackPeer,
+  type RequestAccessReader,
 } from "./request-access.js";
 import {
   PLUGIN_RPC_CALLER_HEADER,
@@ -65,6 +67,45 @@ export function getGateOAuthScopes(context: RequestHeaderReader): string[] {
   return (context.req.header(GATE_OAUTH_SCOPE_HEADER_NAME) ?? "")
     .split(/\s+/u)
     .filter((scope) => scope.length > 0);
+}
+
+export function requestInteractionResolver(
+  context: Parameters<typeof getRequestSource>[0] & RequestAccessReader,
+): PendingInteractionResolvedBy {
+  const source = getRequestSource(context);
+  const access = getRequestAccess(context);
+  const credential =
+    access.kind === "owner" && access.via === "credential"
+      ? access.credential
+      : null;
+  return {
+    source: source.kind,
+    surface: source.kind === "app" ? source.surface : null,
+    threadId:
+      source.kind === "agent"
+        ? source.threadId
+        : source.kind === "cli"
+          ? source.unverifiedThreadId
+          : null,
+    pluginId: source.kind === "plugin" ? source.pluginId : null,
+    access:
+      access.kind === "owner"
+        ? access.via
+        : access.kind === "machine"
+          ? "machine"
+          : access.kind,
+    credentialId: credential?.id ?? null,
+    credentialKind: credential?.kind ?? null,
+    deviceCredentialId:
+      credential === null
+        ? null
+        : credential.kind === "device"
+          ? credential.id
+          : credential.kind === "device-browser"
+            ? credential.parentId
+            : null,
+    deviceBound: credential !== null && credential.dpopJkt !== null,
+  };
 }
 
 export function resolveRequestAccessRoute(

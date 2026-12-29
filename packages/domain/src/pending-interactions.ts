@@ -1,3 +1,4 @@
+import { accessCredentialKindSchema } from "./access.js";
 import { z } from "zod";
 import { jsonValueSchema } from "./json-value.js";
 import {
@@ -607,6 +608,31 @@ export type PendingInteractionCreate = z.infer<
   typeof pendingInteractionCreateSchema
 >;
 
+export const pendingInteractionResolvedBySchema = z.object({
+  source: z.enum(["app", "agent", "cli", "api", "plugin"]),
+  surface: z.string().nullable(),
+  threadId: z.string().nullable(),
+  pluginId: z.string().nullable(),
+  access: z.enum([
+    "open",
+    "credential",
+    "local",
+    "in-process",
+    "plugin",
+    "connect",
+    "machine",
+    "oauth",
+    "anonymous",
+  ]),
+  credentialId: z.string().nullable(),
+  credentialKind: accessCredentialKindSchema.nullable(),
+  deviceCredentialId: z.string().nullable(),
+  deviceBound: z.boolean(),
+});
+export type PendingInteractionResolvedBy = z.infer<
+  typeof pendingInteractionResolvedBySchema
+>;
+
 const pendingInteractionBaseSchema = z.object({
   id: z.string().min(1),
   threadId: z.string().min(1),
@@ -615,6 +641,7 @@ const pendingInteractionBaseSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   expiresAt: z.number().int().nonnegative().nullable().optional(),
   resolvedAt: z.number().int().nonnegative().nullable(),
+  resolvedBy: pendingInteractionResolvedBySchema.nullable().optional(),
 });
 
 const providerPendingInteractionBaseSchema =
@@ -708,6 +735,7 @@ const interactionLifecycleRecordBaseSchema = z.object({
   id: z.string().min(1),
   status: pendingInteractionStatusSchema,
   statusReason: z.string().nullable(),
+  resolvedBy: pendingInteractionResolvedBySchema.nullable().optional(),
 });
 
 const interactionLifecycleProviderOriginSchema = z.object({
@@ -793,6 +821,7 @@ export function toInteractionLifecycle(
     id: interaction.id,
     status: interaction.status,
     statusReason: interaction.statusReason,
+    resolvedBy: interaction.resolvedBy ?? null,
   };
   if (isPluginPendingInteraction(interaction)) {
     const { data: _data, ...payload } = interaction.payload;

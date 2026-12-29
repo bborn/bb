@@ -331,11 +331,24 @@ describe("plugin tool calls that outlive their round trip", () => {
           `/api/v1/threads/${thread.id}/interactions/${interaction!.id}/respond`,
           {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              "x-bb-app-surface": "desktop",
+            },
             body: JSON.stringify({ value: "late answer" }),
           },
         );
         expect(late.status).toBe(200);
+        await expect(late.json()).resolves.toMatchObject({
+          status: "resolved",
+          resolvedBy: {
+            source: "app",
+            surface: "desktop",
+            threadId: null,
+            access: "in-process",
+            deviceBound: false,
+          },
+        });
 
         await vi.waitFor(() => {
           expect(

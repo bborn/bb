@@ -48,11 +48,13 @@ export interface SetPendingInteractionTerminalStateArgs {
   resolution: string | null;
   status: "interrupted" | "resolved";
   statusReason: string | null;
+  resolvedBy?: string | null;
 }
 
 export interface SetPendingInteractionResolvingArgs {
   id: string;
   resolution: string;
+  resolvedBy: string | null;
 }
 
 export interface InterruptPendingInteractionsForThreadsArgs {
@@ -100,6 +102,7 @@ function updatePendingInteractionTerminalState(
         status: args.status,
         resolution: args.resolution,
         statusReason: args.statusReason,
+        ...(args.resolvedBy === undefined ? {} : { resolvedBy: args.resolvedBy }),
         resolvedAt: now,
         updatedAt: now,
       })
@@ -278,6 +281,7 @@ export function setPendingInteractionResolved(
   args: {
     id: string;
     resolution: string;
+    resolvedBy?: string | null;
   },
 ): PendingInteractionRow | null {
   return updatePendingInteractionTerminalState(db, {
@@ -286,6 +290,7 @@ export function setPendingInteractionResolved(
     resolution: args.resolution,
     status: "resolved",
     statusReason: null,
+    ...(args.resolvedBy === undefined ? {} : { resolvedBy: args.resolvedBy }),
   });
 }
 
@@ -301,6 +306,7 @@ export function setPendingInteractionResolving(
       .set({
         status: "resolving",
         resolution: args.resolution,
+        resolvedBy: args.resolvedBy,
         statusReason: null,
         updatedAt: now,
       })
@@ -328,6 +334,7 @@ export function setPendingInteractionInterrupted(
     resolution: null,
     status: "interrupted",
     statusReason: args.statusReason,
+    resolvedBy: null,
   });
 }
 
@@ -377,6 +384,7 @@ function interruptPendingInteractionsBatched(
         .set({
           status: "interrupted",
           statusReason: args.statusReason,
+          resolvedBy: null,
           resolvedAt: now,
           updatedAt: now,
         })
@@ -419,6 +427,7 @@ export function interruptPendingInteractionsForPlugin(
     .set({
       status: "interrupted",
       statusReason: args.statusReason,
+      resolvedBy: null,
       resolvedAt: now,
       updatedAt: now,
     })
